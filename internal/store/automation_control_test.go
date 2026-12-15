@@ -21,6 +21,9 @@ type controlFixture struct {
 
 func newControlFixture(t *testing.T, db *sql.DB, name string) *controlFixture {
 	t.Helper()
+	if _, err := db.Exec("INSERT OR IGNORE INTO users(username,password_hash,role,created_at,updated_at) VALUES('owner','fixture','admin','','')"); err != nil {
+		t.Fatal(err)
+	}
 	id, err := NewAutomationRepo(db).Create(domain.Automation{Name: name, SchedulerKind: "systemd", Enabled: true})
 	if err != nil {
 		t.Fatal(err)
@@ -186,9 +189,6 @@ func TestControlAcknowledgedDetachAbandonsDispatchedWork(t *testing.T) {
 			if _, err := f.poll(ctrl.Poll{}); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := NewUserRepo(db).Create(domain.User{Username: "owner", Role: domain.RoleAdmin, CreatedAt: f.now.Format(time.RFC3339), UpdatedAt: f.now.Format(time.RFC3339)}); err != nil {
-				t.Fatal(err)
-			}
 			if err := f.change(ControlChange{Action: "revoke", AcknowledgeDetach: true}); err != nil {
 				t.Fatal(err)
 			}
@@ -282,6 +282,9 @@ func TestControlPauseMarkerClockSkewAndActor(t *testing.T) {
 				}
 			}
 			check()
+			if _, err := NewUserRepo(db).Create(domain.User{Username: "another-admin", Role: domain.RoleAdmin}); err != nil {
+				t.Fatal(err)
+			}
 			next := ControlChange{AutomationID: f.id, PairingID: f.grant, Actor: "another-admin", Action: "pause", RequestID: strings.Repeat("b", 32)}
 			if err := WithTx(db, func(tx *sql.Tx) error { return ChangeControlTx(t.Context(), tx, next, f.now) }); err != nil {
 				t.Fatal(err)

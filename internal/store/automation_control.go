@@ -98,12 +98,22 @@ func ChangeControlTx(ctx context.Context, tx *sql.Tx, c ControlChange, now time.
 	if err := expireControl(ctx, tx, pairing, now); err != nil {
 		return err
 	}
+	// Resolve the account under the same write lock as the authenticated
+	// enqueue. A later account with the same username is a different issuer.
+	var issuerID int64
+	err = tx.QueryRowContext(ctx, "SELECT id FROM users WHERE username=? AND role='admin'", c.Actor).Scan(&issuerID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrControlAdmin
+	}
+	if err != nil {
+		return err
+	}
 	// A double submit, even after a successful receipt, reuses the form's ID.
-	var previousGrant int64
+	var previousGrant, previousIssuer int64
 	var actor, action, previousSchedule string
-	err = tx.QueryRowContext(ctx, `SELECT grant_id,actor,action,schedule FROM automation_control_requests WHERE id=?`, req.ID).Scan(&previousGrant, &actor, &action, &previousSchedule)
+	err = tx.QueryRowContext(ctx, `SELECT grant_id,coalesce(actor_user_id,0),actor,action,schedule FROM automation_control_requests WHERE id=?`, req.ID).Scan(&previousGrant, &previousIssuer, &actor, &action, &previousSchedule)
 	if err == nil {
-		if previousGrant == pairing && actor == c.Actor && action == req.Action && previousSchedule == schedule {
+		if previousGrant == pairing && previousIssuer == issuerID && actor == c.Actor && action == req.Action && previousSchedule == schedule {
 			return nil
 		}
 		return ErrControlConflict
@@ -111,8 +121,8 @@ func ChangeControlTx(ctx context.Context, tx *sql.Tx, c ControlChange, now time.
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO automation_control_requests(id,grant_id,automation_id,label,actor,action,schedule,issued_at,expires_at,updated_at,clock_epoch)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`, req.ID, pairing, c.AutomationID, name, c.Actor, req.Action, schedule, req.IssuedAt, req.ExpiresAt, now.Unix(), epoch)
+	res, err := tx.ExecContext(ctx, `INSERT INTO automation_control_requests(id,grant_id,automation_id,label,actor,action,schedule,issued_at,expires_at,updated_at,clock_epoch,actor_user_id)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`, req.ID, pairing, c.AutomationID, name, c.Actor, req.Action, schedule, req.IssuedAt, req.ExpiresAt, now.Unix(), epoch, issuerID)
 	if err != nil {
 		return err
 	}
@@ -198,12 +208,19 @@ func AcceptControlPoll(ctx context.Context, db *sql.DB, hash string, p ctrl.Poll
 		}
 		req := ctrl.Request{Target: target}
 		var schedule, requestEpoch string
-		err = tx.QueryRowContext(ctx, `SELECT id,action,schedule,issued_at,expires_at,clock_epoch FROM automation_control_requests
-			WHERE grant_id=? AND state IN ('queued','dispatched')`, grant).Scan(&req.ID, &req.Action, &schedule, &req.IssuedAt, &req.ExpiresAt, &requestEpoch)
+		var authorized bool
+		err = tx.QueryRowContext(ctx, `SELECT id,action,schedule,issued_at,expires_at,clock_epoch,
+			EXISTS(SELECT 1 FROM users WHERE id=q.actor_user_id AND role='admin') FROM automation_control_requests q
+			WHERE grant_id=? AND state IN ('queued','dispatched')`, grant).Scan(&req.ID, &req.Action, &schedule, &req.IssuedAt, &req.ExpiresAt, &requestEpoch, &authorized)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
+			return err
+		}
+		if !authorized {
+			_, err = tx.ExecContext(ctx, `UPDATE automation_control_requests SET state=CASE delivered
+				WHEN 0 THEN 'authorization_lost' ELSE 'authorization_lost_after_delivery' END, updated_at=? WHERE id=?`, now.Unix(), req.ID)
 			return err
 		}
 		if schedule != "" {
@@ -249,7 +266,7 @@ func recordControlReceipt(ctx context.Context, tx *sql.Tx, grant int64, r ctrl.R
 	if state == r.Code {
 		return !superseded && awaitingObservation, nil
 	}
-	if state != "dispatched" && state != "timed_out" {
+	if state != "dispatched" && state != "timed_out" && state != "authorization_lost_after_delivery" {
 		return false, ErrControlConflict
 	}
 	if !hasObservation && !superseded && (action == "pause" || action == "resume" || action == "reschedule") && (r.Code == "applied" || r.Code == "uncertain" || r.Code == "failed") {

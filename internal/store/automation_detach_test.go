@@ -102,9 +102,6 @@ func TestProtectedAutomationInventoryWritesNeedAcknowledgedDetach(t *testing.T) 
 func TestRetainedPauseSurvivesReplacementPairAndProtectsInventory(t *testing.T) {
 	db := newTestDB(t)
 	f := newControlFixture(t, db, "Calendar")
-	if _, err := NewUserRepo(db).Create(domain.User{Username: "owner", Role: domain.RoleAdmin}); err != nil {
-		t.Fatal(err)
-	}
 	previous := f.grant
 	marker := f.now.Unix()
 	if _, err := f.poll(ctrl.Poll{Observed: &ctrl.Observation{Paused: true, PausedSince: marker, TimeZone: "UTC"}}); err != nil {
