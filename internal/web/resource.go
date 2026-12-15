@@ -436,7 +436,14 @@ func (rs resource[T]) updateEntityResult(d handlerDeps, item T, cf map[int64]str
 		return zero, err
 	}
 	d.webhooks.Dispatch(events...)
-	return item, nil
+	return item, rs.finishScriptCleanup(context.Background(), d.db)
+}
+
+func (rs resource[T]) finishScriptCleanup(ctx context.Context, db *sql.DB) error {
+	if rs.sing == "automation" || rs.sing == "host" {
+		return store.CleanupAutomationScripts(ctx, db)
+	}
+	return nil
 }
 
 // deleteEntity removes the entity and its relationship/tag/journal/custom-field
@@ -451,7 +458,7 @@ func (rs resource[T]) deleteEntity(d handlerDeps, id int64, actor string) error 
 		return err
 	}
 	d.webhooks.Dispatch(events...)
-	return nil
+	return rs.finishScriptCleanup(context.Background(), d.db)
 }
 
 // deleteEntityTx removes the entity and its relationship/tag/journal/custom-field/

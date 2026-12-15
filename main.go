@@ -124,6 +124,10 @@ func main() {
 	// page reflects it); it is always constructed so /tasks is always mounted
 	// for admins, even before any job is registered below.
 	runner := job.New(log.Default())
+	runner.Register(job.Definition{
+		Name: "private-script-cleanup", Title: "Private script database cleanup", Interval: time.Minute, Timeout: time.Hour,
+		Run: func(ctx context.Context) error { return store.CleanupAutomationScripts(ctx, db) },
+	})
 	var databaseBackups *backup.Manager
 	if cfg.BackupDir != "" {
 		manager, err := backup.New(db, dbPath, cfg.BackupDir, cfg.BackupKeep, version)

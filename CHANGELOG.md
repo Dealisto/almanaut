@@ -41,6 +41,9 @@ details are listed there.
   imports still accept versions 1 through 3. Older binaries reject the new
   format, so retain a pre-upgrade database backup for rollback.
 
+### Fixed
+- Remove retired private script data from the live database and WAL, including inventory cascades. Resume interrupted cleanup and rebuild pre-upgrade database pages.
+
 ## [1.2.1] - 2026-12-15
 
 ### Changed
