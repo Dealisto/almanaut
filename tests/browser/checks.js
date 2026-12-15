@@ -108,7 +108,7 @@
     return new DOMParser().parseFromString(await response.text(), "text/html");
   }
   const name = 'Browser "quoted" & <script>window.injected = true</script>';
-  const lists = ["hosts", "services", "networks", "domains", "certificates", "backups", "hardware",
+  const lists = ["hosts", "services", "networks", "domains", "certificates", "backups", "automations", "hardware",
     "subscriptions", "accounts", "sites", "locations", "racks", "contacts", "vlans", "reservations", "nics", "ports"];
   for (const list of lists) {
     const doc = await page(`/${list}`);

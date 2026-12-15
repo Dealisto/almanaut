@@ -46,6 +46,7 @@ func run() error {
 		Networks:      []domain.Network{{ID: 1, Name: name, CIDR: "192.0.2.0/24"}},
 		Domains:       []domain.Domain{{ID: 1, FQDN: "browser.example.test"}},
 		Certificates:  []domain.Certificate{{ID: 1, Subject: name, ExpiresOn: "2099-01-01"}},
+		Automations:   []domain.Automation{{ID: 1, Name: name, SchedulerKind: "cron", Enabled: true}},
 		Backups:       []domain.Backup{{ID: 1, Source: name}},
 		Hardware:      []domain.Hardware{{ID: 1, Name: name, RackID: 1, RackPosition: 1, UHeight: 2}},
 		Subscriptions: []domain.Subscription{{ID: 1, Name: name}},

@@ -2,7 +2,7 @@
 
 # The inventory model
 
-Seventeen entity types, all sharing the same machinery — search, tags,
+Inventory entities share — search, tags,
 relationships, change history, journal, custom fields, attachments, the
 [JSON API](api.md), and [CSV import](export-import.md#additive-csv-import).
 Every list page can also be [filtered, sorted, saved as a view, and edited in
@@ -16,6 +16,7 @@ bulk](lists-and-views.md), and the inventory as a whole is audited on the
 | **Networks** | Subnets, with built-in IPAM (usage, capacity, next-free IP) |
 | **Domains** | DNS names / FQDNs |
 | **Certificates** | TLS certs with expiry tracking |
+| **[Automations](automations.md)** | Scheduled jobs, their hosts, documented schedules and run evidence |
 | **Backups** | What's backed up, from where |
 | **Hardware** | Devices with warranty tracking |
 | **Subscriptions** | Recurring services with renewal dates |
