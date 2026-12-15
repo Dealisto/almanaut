@@ -8,27 +8,33 @@ queue_report() (
     trap 'rm -f "$tmp"' EXIT
     if [ "$1" = running ]; then
         printf '{"run_id":"%s","status":"running","started_at":"%s"}\n' \
-            "$run_id" "$started" > "$tmp" && mv -f "$tmp" running.pending
+            "$2" "$3" > "$tmp" && mv -f "$tmp" running.pending
     else
         completed=$(date -u +%Y-%m-%dT%H:%M:%SZ) || exit 1
         printf '{"run_id":"%s","status":"%s","started_at":"%s","completed_at":"%s"}\n' \
-            "$run_id" "$1" "$started" "$completed" > "$tmp" && mv -f "$tmp" terminal.pending
+            "$2" "$1" "$3" "$completed" > "$tmp" && mv -f "$tmp" terminal.pending
     fi
 )
 
-if [ -n "${ALMANAUT_REPORT_DIR:-}" ] &&
-    IFS= read -r run_id 2>/dev/null < /proc/sys/kernel/random/uuid &&
-    started=$(date -u +%Y-%m-%dT%H:%M:%SZ); then
-    queue_report running 2>/dev/null || :
+# Positional parameters cannot overwrite an exported job variable. Named
+# scratch variables live only inside command substitutions or the report writer.
+if [ -n "${ALMANAUT_REPORT_DIR:-}" ]; then
+    set -- "$(IFS= read -r run_id 2>/dev/null < /proc/sys/kernel/random/uuid && printf %s "$run_id")" \
+        "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$@"
 else
-    run_id=
+    set -- '' '' "$@"
+fi
+if [ -n "$1" ] && [ -n "$2" ]; then
+    queue_report running "$1" "$2" 2>/dev/null || :
 fi
 
-"$@"
-result=$?
-if [ -n "$run_id" ]; then
-    status=failed
-    [ "$result" -ne 0 ] || status=success
-    queue_report "$status" 2>/dev/null || :
+(shift 2; "$@")
+set -- "$?" "$1" "$2"
+if [ -n "$2" ] && [ -n "$3" ]; then
+    if [ "$1" -eq 0 ]; then
+        queue_report success "$2" "$3" 2>/dev/null || :
+    else
+        queue_report failed "$2" "$3" 2>/dev/null || :
+    fi
 fi
-exit "$result"
+exit "$1"

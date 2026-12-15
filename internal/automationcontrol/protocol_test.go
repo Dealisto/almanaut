@@ -79,7 +79,7 @@ func TestControlDecodeIsBoundedAndReplacesState(t *testing.T) {
 
 func TestPollOnlyAcceptsBoundedObservationsAndOutcomes(t *testing.T) {
 	id := strings.Repeat("7", 32)
-	for _, code := range []string{"applied", "denied", "busy", "expired", "uncertain", "failed"} {
+	for _, code := range []string{"applied", "denied", "busy", "expired", "uncertain", "failed", "schedule_too_soon"} {
 		r := Receipt{ID: id, Code: code}
 		if err := r.Validate(); err != nil {
 			t.Fatal(err)

@@ -273,7 +273,7 @@ func ImportContext(ctx context.Context, db *sql.DB, snap Snapshot) error {
 	snap.Ports = ports
 	skipped += unlinked + unattributed
 
-	return WithTxContext(ctx, db, func(tx *sql.Tx) error {
+	err = WithTxContext(ctx, db, func(tx *sql.Tx) error {
 		if err := replaceInventory(tx, snap); err != nil {
 			return err
 		}
@@ -297,6 +297,10 @@ func ImportContext(ctx context.Context, db *sql.DB, snap Snapshot) error {
 			CreatedAt: time.Now().UTC().Format(time.RFC3339),
 		})
 	})
+	if err != nil {
+		return err
+	}
+	return CleanupAutomationScripts(ctx, db)
 }
 
 // validateUniqueImportKeys reports conflicting natural keys before SQLite sees
