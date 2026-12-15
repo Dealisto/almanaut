@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Dealisto/almanaut/internal/domain"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -144,11 +145,15 @@ func TestScriptDisableReportsUnfinishedCheckpoint(t *testing.T) {
 	if ok, err := CanUploadAutomationScript(ctx, db, id, "test"); err != nil || ok {
 		t.Fatalf("grant after logical deletion: %t, %v", ok, err)
 	}
-	if _, err := db.Exec("PRAGMA busy_timeout=10"); err != nil {
-		t.Fatal(err)
-	}
+	start := time.Now()
 	if err := CleanupAutomationScripts(ctx, db); err == nil || !strings.Contains(err.Error(), "checkpoint blocked") {
-		t.Fatalf("expected background checkpoint to wait for a reader: %v", err)
+		t.Fatalf("expected background checkpoint to yield to a reader: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed >= 2*time.Second {
+		t.Errorf("checkpoint spent %v waiting on a pinned reader", elapsed)
+	}
+	if timeout := countRows(t, db, "PRAGMA busy_timeout"); timeout != 5000 {
+		t.Errorf("connection returned to the pool with busy timeout %d", timeout)
 	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)

@@ -68,11 +68,11 @@ func automationIncident(a domain.Automation, latest *domain.BackupRun, now time.
 }
 
 type automationCandidate struct {
-	key            store.AutomationAlertKey
-	channel        AutomationChannel
-	lastAttempt    int64
-	failureBacklog int64
-	silentHelper   bool
+	key          store.AutomationAlertKey
+	channel      AutomationChannel
+	lastAttempt  int64
+	failure      bool
+	silentHelper bool
 }
 
 func (n *AutomationNotifier) candidates(ctx context.Context) ([]automationCandidate, error) {
@@ -130,14 +130,14 @@ func (n *AutomationNotifier) candidates(ctx context.Context) ([]automationCandid
 				})
 			}
 		}
-		pending, err := store.PendingAutomationFailures(ctx, n.db, channel.name, channel.destination, now)
+		pending, err := store.AutomationFailureCandidates(ctx, n.db, channel.name, channel.destination, now)
 		if err != nil {
 			return nil, err
 		}
 		for _, p := range pending {
 			candidates = append(candidates, automationCandidate{
 				key:     store.AutomationAlertKey{AutomationID: p.AutomationID, Channel: channel.name},
-				channel: channel, lastAttempt: p.LastAttempt, failureBacklog: p.Remaining,
+				channel: channel, lastAttempt: p.LastAttempt, failure: true,
 			})
 		}
 	}
@@ -152,7 +152,8 @@ func isMissingIncident(key string) bool {
 	return key == "never" || strings.HasPrefix(key, "late/") || key == "late"
 }
 
-func (n *AutomationNotifier) deliver(ctx context.Context, c automationCandidate) (bool, error) {
+func (n *AutomationNotifier) deliver(ctx context.Context, c automationCandidate) error {
+	var failure store.AutomationFailureDelivery
 	var attempt int64
 	var body string
 	err := store.WithTxContext(ctx, n.db, func(tx *sql.Tx) error {
@@ -169,10 +170,14 @@ func (n *AutomationNotifier) deliver(ctx context.Context, c automationCandidate)
 			body = fmt.Sprintf("Automation #%d (%s): the helper has stopped confirming the paused timer. Check the helper and timer on the host.", a.ID, a.Name)
 			return err
 		}
-		if c.failureBacklog > 0 {
-			var episode int64
-			attempt, episode, err = store.ReserveAutomationFailureTx(ctx, tx, c.key, c.channel.destination, now)
-			body = fmt.Sprintf("Automation #%d (%s): a reported run failed (episode %d).", a.ID, a.Name, episode)
+		if c.failure {
+			failure, err = store.ReserveAutomationFailureTx(ctx, tx, c.key, c.channel.destination, now)
+			attempt = failure.ID
+			if failure.Missed == 1 {
+				body = fmt.Sprintf("Automation #%d (%s): a reported run failed (1 failure episode since the last update).", a.ID, a.Name)
+			} else {
+				body = fmt.Sprintf("Automation #%d (%s): this destination missed %d failure episodes.", a.ID, a.Name, failure.Missed)
+			}
 			return err
 		}
 		latest, err := store.LatestAutomationAlertRunTx(ctx, tx, a.ID)
@@ -194,17 +199,16 @@ func (n *AutomationNotifier) deliver(ctx context.Context, c automationCandidate)
 		return err
 	})
 	if err != nil || attempt == 0 {
-		return false, err
+		return err
 	}
 	err = c.channel.sender.Send(ctx, Notification{Title: "Automation alert", Body: body, Tags: "warning"})
-	finish := store.FinishAutomationAlert
-	if c.failureBacklog > 0 {
-		finish = store.FinishAutomationFailure
-	} else if c.silentHelper {
-		finish = store.FinishSilentHelper
+	if c.failure {
+		return errors.Join(err, store.FinishAutomationFailure(ctx, n.db, failure, err == nil))
 	}
-	err = errors.Join(err, finish(ctx, n.db, attempt, err == nil))
-	return err == nil, err
+	if c.silentHelper {
+		return errors.Join(err, store.FinishSilentHelper(ctx, n.db, attempt, err == nil))
+	}
+	return errors.Join(err, store.FinishAutomationAlert(ctx, n.db, attempt, err == nil))
 }
 
 func (n *AutomationNotifier) Run(ctx context.Context) error {
@@ -213,19 +217,12 @@ func (n *AutomationNotifier) Run(ctx context.Context) error {
 		return err
 	}
 	var result error
-	// Drain the backlog seen at the start of this pass in round-robin order.
-	// A failed destination gets another attempt on the next scheduled pass.
-	for len(candidates) > 0 {
-		c := candidates[0]
-		candidates = candidates[1:]
+	for _, c := range candidates {
 		if err := ctx.Err(); err != nil {
 			return errors.Join(result, err)
 		}
-		if sent, err := n.deliver(ctx, c); err != nil {
+		if err := n.deliver(ctx, c); err != nil {
 			result = errors.Join(result, fmt.Errorf("automation %d, %s: %w", c.key.AutomationID, c.key.Channel, err))
-		} else if sent && c.failureBacklog > 1 {
-			c.failureBacklog--
-			candidates = append(candidates, c)
 		}
 	}
 	return result

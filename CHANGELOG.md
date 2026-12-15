@@ -47,7 +47,7 @@ details are listed there.
 - Give resumed jobs a new reporting interval, keep the last known pause visible when confirmation expires, and let administrators acknowledge a protected detach and clear retained evidence even with control disabled.
 - Recover corrupt or future-dated clock checkpoints offline, retain conflicting receipts locally, and recheck the issuing administrator before each request delivery.
 - Preserve caller-exported variables in jobs launched by the automation reporting wrapper.
-- Deliver each automation failure episode once per destination across start reports, notification outages and run-history pruning.
+- Start new automation alert destinations with the current open failure. Send returning destinations one count of missed failure episodes per automation, including after restarts and run-history pruning.
 - Remove retired private script data from the live database and WAL in the background. Inventory saves complete while cleanup is pending. Retry interrupted cleanup with backoff and rebuild only databases that could contain older script remnants.
 
 ## [1.2.1] - 2026-12-15
