@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"golang.org/x/crypto/bcrypt"
 	"log"
 	"net/http/httptest"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/Dealisto/almanaut/internal/discovery"
 	"github.com/Dealisto/almanaut/internal/domain"
@@ -68,10 +70,21 @@ func run() error {
 	if _, err := snmpManager.Scan(context.Background()); err != nil {
 		return err
 	}
-	// Authentication is disabled only in this test helper; httptest binds a
-	// random loopback port and the database belongs to the runner's temp dir.
+	// A separate instance exercises real session, role and CSRF enforcement for
+	// automation controls. The runner supplies a one-time fixture password.
+	password := os.Getenv("ALMANAUT_BROWSER_PASSWORD")
+	if password != "" {
+		hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
+		if err != nil {
+			return err
+		}
+		now := time.Now().UTC().Format(time.RFC3339)
+		if _, err = store.NewUserRepo(db).Create(domain.User{Username: "operator", Role: domain.RoleAdmin, PasswordHash: string(hash), CreatedAt: now, UpdatedAt: now}); err != nil {
+			return err
+		}
+	}
 	srv := httptest.NewServer(web.New(web.Config{
-		DB: db, Hosts: store.NewHostRepo(db), Services: store.NewServiceRepo(db),
+		DB: db, AuthEnabled: password != "", AutomationControl: password != "", Hosts: store.NewHostRepo(db), Services: store.NewServiceRepo(db),
 		Networks: store.NewNetworkRepo(db), Domains: store.NewDomainRepo(db),
 		Certificates: store.NewCertificateRepo(db), Backups: store.NewBackupRepo(db),
 		Hardware: store.NewHardwareRepo(db), Subscriptions: store.NewSubscriptionRepo(db),
