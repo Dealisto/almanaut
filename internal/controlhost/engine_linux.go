@@ -50,6 +50,15 @@ func (h *helper) pairing(target string) (pairing, error) {
 	if err != nil {
 		return p, err
 	}
+	// A copied credential would send two timers' observations to one pairing.
+	for _, other := range c.Jobs {
+		if other.Target == target {
+			continue
+		}
+		if otherToken, err := h.files.token(other.TokenFile); err == nil && token == otherToken {
+			return p, errors.New("control token shared by multiple targets")
+		}
+	}
 	return pairing{job: j, origin: c.ServerURL, token: token, key: binding(c.ServerURL, j, token)}, nil
 }
 
