@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/Dealisto/almanaut/internal/domain"
@@ -14,6 +15,7 @@ type automationSummary struct {
 	State, LastRun, Result, PausedBy, Documented, HostSchedule      string
 	PausedSince, NextAt, ObservedAt                                 int64
 	ControlAvailable, Paired, Awaiting, ScheduleDrift, EnabledDrift bool
+	RecoveryAvailable                                               bool
 }
 
 func loadAutomationSummary(ctx context.Context, db *sql.DB, id int64, control bool) (*automationSummary, error) {
@@ -26,6 +28,13 @@ func loadAutomationSummary(ctx context.Context, db *sql.DB, id int64, control bo
 	view := &automationSummary{Job: s.Automation, State: state, Documented: s.Automation.Schedule,
 		ControlAvailable: control && (s.Automation.SchedulerKind == "systemd" || s.Automation.RetainedPause.PairingID != 0), Paired: s.PairingID != 0,
 		Awaiting: s.NeedsObservation, ObservedAt: s.ObservedAt}
+	if !control && effectiveIsAdmin(ctx) {
+		_, _, err := store.NewAutomationRepo(db).RecoveryPairings(id)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return nil, err
+		}
+		view.RecoveryAvailable = err == nil
+	}
 	if latest != nil {
 		view.LastRun = latest.StartedAt
 		if view.LastRun == "" {

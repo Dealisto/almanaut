@@ -28,6 +28,7 @@
   {{if .Awaiting}}<p class="notice">Waiting for the host to confirm its current state.</p>{{end}}
   {{if .ScheduleDrift}}<p class="notice">The host schedule differs from the documented schedule.{{if .HostSchedule}} On the host: <strong>{{.HostSchedule}}</strong>.{{end}} Documented: <strong>{{if .Documented}}{{.Documented}}{{else}}Unspecified{{end}}</strong>.</p>{{end}}
   {{if .EnabledDrift}}<p class="notice">The host and inventory disagree about whether the timer is enabled.</p>{{end}}
+  {{if .RecoveryAvailable}}<a class="btn" href="{{$.ListURL}}/{{$.EntityID}}/control">Timer control recovery</a>{{end}}
   {{if and .ControlAvailable currentUser isAdmin}}<div class="automation-actions">
     {{if .Paired}}
       {{if not .Awaiting}}{{if .PausedSince}}<a class="btn" href="{{$.ListURL}}/{{$.EntityID}}/control?action=resume">Resume</a>{{else}}<a class="btn" href="{{$.ListURL}}/{{$.EntityID}}/control?action=pause">Pause</a>{{end}}{{end}}

@@ -952,10 +952,9 @@ func New(cfg Config) http.Handler {
 		if cfg.AuthEnabled {
 			r.Group(func(r chi.Router) {
 				r.Use(requireAdmin)
-				if cfg.AutomationControl {
-					r.Get("/automations/{id}/control", automationControlPage(db, deps, automationRS))
-					r.Post("/automations/{id}/control", automationControlPage(db, deps, automationRS))
-				}
+				controlPage := automationControlPage(db, deps, automationRS, cfg.AutomationControl)
+				r.Get("/automations/{id}/control", controlPage)
+				r.Post("/automations/{id}/control", controlPage)
 				r.Get("/automations/{id}/script", privateScript(db))
 				r.Post("/automations/{id}/script", privateScript(db))
 				r.Get("/users", listUsers(users))
