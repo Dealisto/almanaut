@@ -952,8 +952,8 @@ func New(cfg Config) http.Handler {
 			r.Group(func(r chi.Router) {
 				r.Use(requireAdmin)
 				if cfg.AutomationControl {
-					r.Get("/automations/{id}/control", automationControlPage(db))
-					r.Post("/automations/{id}/control", automationControlPage(db))
+					r.Get("/automations/{id}/control", automationControlPage(db, deps, automationRS))
+					r.Post("/automations/{id}/control", automationControlPage(db, deps, automationRS))
 				}
 				r.Get("/automations/{id}/script", privateScript(db))
 				r.Post("/automations/{id}/script", privateScript(db))

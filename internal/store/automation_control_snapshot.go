@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 
 	ctrl "github.com/Dealisto/almanaut/internal/automationcontrol"
@@ -16,6 +17,23 @@ type ControlSnapshot struct {
 	Target, PausedBy                string
 	Observed                        *ctrl.Observation
 	Recent                          []ControlStatus
+}
+
+// ScheduleDiffers compares the last observed schedule with the inventory value.
+func (s ControlSnapshot) ScheduleDiffers() bool {
+	if s.Observed == nil {
+		return false
+	}
+	documented := strings.TrimSpace(s.Automation.Schedule)
+	if s.Observed.Schedule != nil && strings.EqualFold(documented, s.Observed.Schedule.String()) {
+		return false
+	}
+	return !strings.EqualFold(documented, strings.TrimSpace(s.Observed.Effective))
+}
+
+// EnablementDiffers compares the last observation with the inventory value.
+func (s ControlSnapshot) EnablementDiffers() bool {
+	return s.Observed != nil && s.Automation.Enabled != s.Observed.Enabled
 }
 
 type ControlStatus struct {

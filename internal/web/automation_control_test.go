@@ -2,7 +2,9 @@ package web
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -17,12 +19,20 @@ import (
 	ctrl "github.com/Dealisto/almanaut/internal/automationcontrol"
 	"github.com/Dealisto/almanaut/internal/domain"
 	"github.com/Dealisto/almanaut/internal/store"
+	"github.com/Dealisto/almanaut/internal/webhook"
 )
+
+type failingControlStager struct{}
+
+func (failingControlStager) Dispatch(...webhook.Event)             {}
+func (failingControlStager) Stage(*sql.Tx, ...webhook.Event) error { return errors.New("outbox full") }
 
 func TestAutomationControlBrowserAndPoll(t *testing.T) {
 	db := newWebTestDB(t)
 	var logs bytes.Buffer
 	cfg := authedTestConfig(db, log.New(&logs, "", 0))
+	recorder := &recordingDispatcher{}
+	cfg.Webhooks = recorder
 	h := New(cfg)
 	admin := seedUserAndLogin(t, h, db, "operator", domain.RoleAdmin)
 	editor := seedUserAndLogin(t, h, db, "editor", domain.RoleEditor)
@@ -118,9 +128,19 @@ func TestAutomationControlBrowserAndPoll(t *testing.T) {
 	if err := db.QueryRow("SELECT token_hash FROM automation_control_grants").Scan(&stored); err != nil || stored != hashToken(token) {
 		t.Fatal("expected only credential digest", err)
 	}
-	page := get(admin, path).Body.String()
+	page := get(admin, path+"?action=resume").Body.String()
 	if strings.Contains(page, token) || !strings.Contains(page, "Helper offline") || !strings.Contains(page, "Persistent calendar timer") {
 		t.Fatal("unexpected paired page")
+	}
+
+	for _, action := range []string{"pause", "resume", "run_now", "reschedule"} {
+		selected := get(admin, path+"?action="+action).Body.String()
+		if !strings.Contains(selected, `name="confirm" required value="`+action+`"`) {
+			t.Fatalf("missing selected confirmation for %s", action)
+		}
+	}
+	if selected := get(admin, path+"?action=reschedule").Body.String(); strings.Count(selected, `name="kind"`) != 1 || !strings.Contains(selected, `value="weekly"`) {
+		t.Fatal("missing unified schedule form")
 	}
 	field := func(name string) string {
 		t.Helper()
@@ -202,13 +222,91 @@ func TestAutomationControlBrowserAndPoll(t *testing.T) {
 	poll(token, strings.NewReader(fmt.Sprintf(`{"receipt":{"id":%q,"code":"failed"}}`, reqID)), 409)
 	h = New(cfg)
 	page = get(admin, path).Body.String()
-	for _, want := range []string{"Helper online", "&lt;private-observation&gt;", "Paused since " + controlTime(stamp) + " by operator", "differs from the documented schedule", controlTime(obs.LastAt), "Etc/UTC"} {
+	for _, want := range []string{"Helper online", "&lt;private-observation&gt;", "Paused since ", "differs from the documented schedule", "data-local-time", "Etc/UTC"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("missing %q on control page", want)
 		}
 	}
 	if s := get(reader, "/automations").Body.String(); !strings.Contains(s, "Paused since "+controlTime(stamp)+" by operator") {
 		t.Fatal("missing prominent confirmed pause")
+	}
+
+	// The documentation update is bound to the displayed observation and inventory.
+	syncFields := url.Values{"action": {"sync_documentation"}, "pairing_id": {grant}, "sync_version": {field("sync_version")}}
+	if w := post(admin, syncFields, false); w.Code != 403 {
+		t.Fatalf("sync without CSRF: %d", w.Code)
+	}
+	if w := post(editor, syncFields, true); w.Code != 403 {
+		t.Fatalf("editor sync: %d", w.Code)
+	}
+	if _, err := db.Exec("UPDATE automations SET schedule='Changed by another editor' WHERE id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	if w := post(admin, syncFields, true); w.Code != 409 {
+		t.Fatalf("stale documentation sync: %d", w.Code)
+	}
+	page = get(admin, path).Body.String()
+	syncFields.Set("sync_version", field("sync_version"))
+	changedObs := obs
+	changedObs.Schedule = &ctrl.Schedule{Kind: "daily", Hour: 4}
+	changedPoll, _ := json.Marshal(ctrl.Poll{Observed: &changedObs})
+	poll(token, bytes.NewReader(changedPoll), 200)
+	if w := post(admin, syncFields, true); w.Code != 409 {
+		t.Fatalf("changed observation sync: %d", w.Code)
+	}
+	originalPoll, _ := json.Marshal(ctrl.Poll{Observed: &obs})
+	poll(token, bytes.NewReader(originalPoll), 200)
+	page = get(admin, path).Body.String()
+	syncFields.Set("sync_version", field("sync_version"))
+	if _, err := db.Exec("UPDATE automation_control_grants SET needs_observation=1 WHERE id=?", grant); err != nil {
+		t.Fatal(err)
+	}
+	if w := post(admin, syncFields, true); w.Code != 409 {
+		t.Fatalf("stale observation sync: %d", w.Code)
+	}
+	if _, err := db.Exec("UPDATE automation_control_grants SET needs_observation=0,observed_at=? WHERE id=?", time.Now().Add(-6*time.Minute).Unix(), grant); err != nil {
+		t.Fatal(err)
+	}
+	if w := post(admin, syncFields, true); w.Code != 409 {
+		t.Fatalf("old observation sync: %d", w.Code)
+	}
+	fresh, _ := json.Marshal(ctrl.Poll{Observed: &obs})
+	poll(token, bytes.NewReader(fresh), 200)
+	page = get(admin, path).Body.String()
+	syncFields.Set("sync_version", field("sync_version"))
+	// A staging error must roll back the inventory and its history.
+	cfg.Webhooks = failingControlStager{}
+	h = New(cfg)
+	if w := post(admin, syncFields, true); w.Code != 500 {
+		t.Fatalf("staging failure: %d", w.Code)
+	}
+	before, err := store.NewAutomationRepo(db).Get(id)
+	if err != nil || before.Schedule != "Changed by another editor" {
+		t.Fatalf("staging changed inventory: %#v %v", before, err)
+	}
+	cfg.Webhooks = recorder
+	h = New(cfg)
+	if w := post(admin, syncFields, true); w.Code != 303 {
+		t.Fatalf("sync: %d %s", w.Code, w.Body)
+	}
+	updated, err := store.NewAutomationRepo(db).Get(id)
+	if err != nil || updated.Schedule != "Daily at 03:00" {
+		t.Fatalf("documentation: %#v %v", updated, err)
+	}
+	if w := post(admin, syncFields, true); w.Code != 409 {
+		t.Fatalf("replayed sync: %d", w.Code)
+	}
+	events := recorder.all()
+	if len(events) != 1 || events[0].Type != "automation" {
+		t.Fatalf("sync webhook: %#v", events)
+	}
+	var updates int
+	if err := db.QueryRow("SELECT count(*) FROM changelog WHERE entity_type='automation' AND entity_id=? AND action='update' AND actor='operator'", id).Scan(&updates); err != nil || updates != 1 {
+		t.Fatalf("sync audit: %d %v", updates, err)
+	}
+	var count int
+	if err := db.QueryRow("SELECT count(*) FROM automation_control_requests WHERE action='reschedule'").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("sync queued host action: %d %v", count, err)
 	}
 	history := get(admin, "/history").Body.String()
 	for _, want := range []string{"applied", reqID, "operator", "queued", "dispatched"} {
@@ -229,6 +327,7 @@ func TestAutomationControlBrowserAndPoll(t *testing.T) {
 	if strings.Contains(logs.String(), token) || strings.Contains(logs.String(), "private-observation") {
 		t.Fatal("logged private data")
 	}
+	page = get(admin, path+"?action=run_now").Body.String()
 	fields.Set("request_id", field("request_id"))
 	fields.Set("action", "run_now")
 	fields.Set("confirm", "run_now")
@@ -250,6 +349,9 @@ func TestAutomationControlBrowserAndPoll(t *testing.T) {
 	}
 	if w := post(admin, fields, true); w.Code != 409 {
 		t.Fatalf("old form reached new pairing: %d", w.Code)
+	}
+	if w := post(admin, syncFields, true); w.Code != 409 {
+		t.Fatalf("old sync reached new pairing: %d", w.Code)
 	}
 }
 

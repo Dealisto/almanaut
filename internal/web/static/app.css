@@ -476,3 +476,10 @@ form.stack .check input{flex:none;width:18px;height:18px;margin:2px 0 0}.check-g
 
 .script-source { max-height: 32rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .script-digest { overflow-wrap: anywhere; }
+
+/* Timer control */
+.control-action-buttons{display:flex;flex-wrap:wrap;gap:8px}
+.control-actions #control-confirmation,.control-documented,.control-technical{margin-top:24px}
+.control-request{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:14px 0;border-bottom:1px solid var(--border)}
+.control-request:last-child{border-bottom:0}.control-request dt{color:var(--muted);font-size:12px}.control-request dd{margin:0;overflow-wrap:anywhere;min-width:0}
+@media(max-width:700px){.control-request{grid-template-columns:repeat(2,minmax(0,1fr))}}
