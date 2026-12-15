@@ -40,6 +40,19 @@ func TestBackupRunReportIdempotencyAuditAndUI(t *testing.T) {
 	if first.Code != http.StatusCreated {
 		t.Fatalf("report=%d %s", first.Code, first.Body)
 	}
+	var wire map[string]json.RawMessage
+	if err := json.Unmarshal(first.Body.Bytes(), &wire); err != nil {
+		t.Fatal(err)
+	}
+	keys := []string{"id", "backup_id", "run_id", "status", "started_at", "completed_at", "duration_seconds", "size_bytes", "message", "received_at"}
+	if len(wire) != len(keys) || string(wire["duration_seconds"]) != "null" || string(wire["size_bytes"]) != "0" {
+		t.Fatalf("unexpected backup report shape: %s", first.Body)
+	}
+	for _, key := range keys {
+		if _, ok := wire[key]; !ok {
+			t.Fatalf("missing backup report field %q", key)
+		}
+	}
 	retry := sendBackupReport(srv, id, body, "")
 	if retry.Code != http.StatusOK || retry.Body.String() != first.Body.String() {
 		t.Fatalf("retry=%d %s", retry.Code, retry.Body)
