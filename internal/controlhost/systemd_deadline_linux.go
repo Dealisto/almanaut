@@ -16,34 +16,12 @@ import (
 // The manager preserves trigger history over daemon-reload. Evaluate the
 // proposed schedule against that history before installing anything.
 func (s Systemd) safeFirstDeadline(ctx context.Context, j Job, x inspectedTimer, v ctrl.Schedule) bool {
-	window := max(time.Duration(j.MinMinutes)*time.Minute, time.Duration(j.CooldownSeconds)*time.Second)
-	// Allow time for the manager transaction in addition to the local policy.
-	window += managerTimeout
+	spacing := max(time.Duration(j.MinMinutes)*time.Minute, time.Duration(j.CooldownSeconds)*time.Second)
 	if v.Kind == "interval" {
-		var activated, service, last uint64
-		if s.properties(ctx, j.Timer, "Unit", property{"InactiveExitTimestampMonotonic", "t", &activated}) != nil ||
-			s.properties(ctx, j.Service, "Unit", property{"InactiveExitTimestampMonotonic", "t", &service}) != nil ||
-			s.properties(ctx, j.Timer, "Timer", property{"LastTriggerUSecMonotonic", "t", &last}) != nil {
-			return false
-		}
-		_, mono, err := s.scheduleClock()
-		if err != nil || mono == 0 || service > mono || last > mono || activated > mono {
-			return false
-		}
-		if !x.active {
-			activated = mono // OnActiveSec starts at the next activation.
-		}
-		// OnUnitActiveSec uses the later of service activation and timer
-		// trigger, and is inactive when both are unset.
-		base := activated
-		if unitBase := max(service, last); unitBase != 0 {
-			base = min(base, unitBase)
-		}
-		interval := uint64(v.Minutes) * 60_000_000
-		return base != 0 && interval >= uint64(window.Microseconds()) &&
-			mono-base <= interval-uint64(window.Microseconds())
+		return s.safeIntervalDeadline(ctx, j, x.active, time.Duration(v.Minutes)*time.Minute, spacing)
 	}
 
+	window := spacing + managerTimeout
 	var activated, last uint64
 	var persistent bool
 	if s.properties(ctx, j.Timer, "Unit", property{"InactiveExitTimestamp", "t", &activated}) != nil ||
@@ -94,6 +72,48 @@ func (s Systemd) safeFirstDeadline(ctx context.Context, j Job, x inspectedTimer,
 		base = stamp
 	}
 	return calendarWindowClear(v, base.In(loc), now.Add(window))
+}
+
+func (s Systemd) safeIntervalDeadline(ctx context.Context, j Job, active bool, period, spacing time.Duration) bool {
+	var activated, service, last uint64
+	if s.properties(ctx, j.Timer, "Unit", property{"InactiveExitTimestampMonotonic", "t", &activated}) != nil ||
+		s.properties(ctx, j.Service, "Unit", property{"InactiveExitTimestampMonotonic", "t", &service}) != nil ||
+		s.properties(ctx, j.Timer, "Timer", property{"LastTriggerUSecMonotonic", "t", &last}) != nil {
+		return false
+	}
+	_, now, err := s.scheduleClock()
+	if err != nil || now == 0 || activated > now || service > now || last > now {
+		return false
+	}
+	if !active {
+		activated = now // Earliest possible next timer activation.
+	}
+	if activated == 0 || period < spacing {
+		return false
+	}
+	interval := uint64(period.Microseconds())
+	unitBase := max(service, last)
+	base := activated
+	if last != 0 && now-activated > interval {
+		// After a trigger, systemd drops an elapsed OnActiveSec on reload.
+		base = unitBase
+	} else if unitBase != 0 {
+		// A still-pending OnActiveSec can precede OnUnitActiveSec.
+		base = min(activated, unitBase)
+	}
+
+	// Both expressions use the same period. Their earliest deadline must
+	// respect the minimum spacing even from the more recent activation.
+	if max(activated, unitBase)-base > interval-uint64(spacing.Microseconds()) {
+		return false
+	}
+	age := now - base
+	if age >= interval {
+		return false
+	}
+	// Reserve a manager transaction plus the cooldown before the first run.
+	lead := managerTimeout + time.Duration(j.CooldownSeconds)*time.Second
+	return interval-age >= uint64(lead.Microseconds())
 }
 
 func (s Systemd) scheduleClock() (time.Time, uint64, error) {

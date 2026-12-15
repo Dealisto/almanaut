@@ -180,6 +180,66 @@ func TestSystemdRescheduleProtectsFirstDeadline(t *testing.T) {
 	}
 }
 
+func TestSystemdIntervalFirstDeadline(t *testing.T) {
+	const minute = time.Minute
+	for _, tc := range []struct {
+		name                          string
+		timerAge, serviceAge, lastAge time.Duration
+		minutes, cooldown             int
+		want                          string
+	}{
+		{"fresh first interval at minimum", time.Second, 0, 0, 5, 30, "applied"},
+		{"elapsed activation after trigger", time.Hour, minute, 6 * minute, 10, 30, "applied"},
+		{"exact minimum after trigger", time.Hour, minute, 2 * minute, 5, 30, "applied"},
+		{"trigger newer than service", time.Hour, 8 * minute, minute, 5, 30, "applied"},
+		{"trigger without retained service history", time.Hour, 0, minute, 5, 30, "applied"},
+		{"future activation before service minimum", 4 * minute, minute, 2 * minute, 5, 30, ctrl.ScheduleTooSoon},
+		{"activation due now", 5 * minute, minute, 2 * minute, 5, 30, ctrl.ScheduleTooSoon},
+		{"service deadline imminent", time.Hour, 5*minute - 5*time.Second, 6 * minute, 5, 1, ctrl.ScheduleTooSoon},
+		{"service deadline inside cooldown", time.Hour, 4 * minute, 6 * minute, 5, 90, ctrl.ScheduleTooSoon},
+		{"reload would consume cooldown", time.Hour, 4 * minute, 6 * minute, 5, 50, ctrl.ScheduleTooSoon},
+		{"service deadline elapsed", time.Hour, 7 * minute, 6 * minute, 5, 30, ctrl.ScheduleTooSoon},
+		{"no trigger to disable activation", time.Hour, minute, 0, 5, 30, ctrl.ScheduleTooSoon},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newTimerManager(t)
+			m.job.Actions = []string{"reschedule"}
+			m.job.MinMinutes, m.job.CooldownSeconds = 5, tc.cooldown
+			now, mono, _ := m.s.scheduleClock()
+			scheduleHistory(t, m, now, tc.timerAge, tc.serviceAge)
+			if tc.lastAge > 0 {
+				m.put(m.job.Timer, "Timer", "LastTriggerUSecMonotonic", "t", mono-uint64(tc.lastAge.Microseconds()))
+			}
+			v := ctrl.Schedule{Kind: "interval", Minutes: tc.minutes}
+			before := m.observe(t)
+			for range 2 {
+				m.apply(t, "reschedule", &v, tc.want)
+			}
+			after := m.observe(t)
+			if tc.want == "applied" {
+				if !slices.Equal(m.changes, []string{"daemon-reload"}) || !sameSchedule(*after.Schedule, v) || after.Running {
+					t.Fatalf("unexpected schedule or manager commands: %+v, %v", after, m.changes)
+				}
+			} else if len(m.changes) != 0 || after.Effective != before.Effective || after.Running {
+				t.Fatalf("refused change reached manager: %+v, %v", after, m.changes)
+			}
+		})
+	}
+}
+
+func TestSystemdRunNowOnlyWithElapsedTimer(t *testing.T) {
+	m := newTimerManager(t)
+	m.job.Actions, m.job.Forms = []string{"run_now"}, nil
+	m.job.MinMinutes, m.job.MaxMinutes = 0, 0
+	now, _, _ := m.s.scheduleClock()
+	scheduleHistory(t, m, now, time.Hour, 30*time.Minute)
+	m.apply(t, "reschedule", &ctrl.Schedule{Kind: "interval", Minutes: 5}, "denied")
+	m.apply(t, "run_now", nil, "applied")
+	if !slices.Equal(m.changes, []string{"--no-block start report.service"}) {
+		t.Fatal(m.changes)
+	}
+}
+
 func TestSystemdRescheduleFutureAndRepeated(t *testing.T) {
 	m := newTimerManager(t)
 	m.job.Actions = []string{"reschedule"}
