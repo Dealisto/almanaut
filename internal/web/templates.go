@@ -19,11 +19,13 @@ var pages = func() map[string]*template.Template {
 		m[page] = template.Must(
 			template.New("layout.html").
 				Funcs(template.FuncMap{
-					"icon":          uiIcon,
-					"initials":      initials,
-					"displayTime":   displayTime,
-					"controlTime":   controlTime,
-					"dateInputType": dateInputType,
+					"icon":            uiIcon,
+					"initials":        initials,
+					"displayTime":     displayTime,
+					"controlTime":     controlTime,
+					"automationTime":  automationTime,
+					"automationBadge": func(state string) automationBadge { return automationBadges[state] },
+					"dateInputType":   dateInputType,
 					"optionalID": func(id *int64) int64 {
 						if id == nil {
 							return 0
@@ -46,7 +48,7 @@ var pages = func() map[string]*template.Template {
 					"kumaEnabled":   func() bool { return false },
 					"savedViews":    func() []savedViewGroup { return nil },
 				}).
-				ParseFS(templatesFS, "templates/layout.html", "templates/settings_nav.html", "templates/custom_fields_form.html", "templates/webhook_form_fields.html", "templates/list_controls.html", "templates/bulk_actions.html", "templates/"+page),
+				ParseFS(templatesFS, "templates/layout.html", "templates/automation_components.html", "templates/settings_nav.html", "templates/custom_fields_form.html", "templates/webhook_form_fields.html", "templates/list_controls.html", "templates/bulk_actions.html", "templates/"+page),
 		)
 	}
 	// login.html is standalone (no app shell): it defines its own "layout".

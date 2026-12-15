@@ -17,6 +17,15 @@
     if (message && !window.confirm(message)) event.preventDefault();
   });
   document.documentElement.classList.add("js");
+  const localTimes = document.querySelectorAll("time.automation-time");
+  if (localTimes.length) {
+    const format = new Intl.DateTimeFormat(undefined, {
+      year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short"
+    });
+    for (const stamp of localTimes) {
+      stamp.querySelector("[data-local-time]").textContent = format.format(new Date(stamp.dateTime));
+    }
+  }
   const toggle = document.getElementById("nav-toggle");
   const sidebar = document.getElementById("sidebar");
   const content = document.getElementById("app-content");

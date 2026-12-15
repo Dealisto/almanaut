@@ -1,0 +1,2 @@
+{{define "automation-status"}}{{with automationBadge .}}<span class="badge {{.Class}}">{{.Label}}</span>{{end}}{{end}}
+{{define "automation-time"}}{{with automationTime .}}<time class="automation-time" datetime="{{.UTC}}" title="{{.Title}}"><span data-local-time>{{.Title}}</span> <span class="time-relative">({{.Relative}})</span></time>{{else}}<span class="muted">Unknown</span>{{end}}{{end}}
