@@ -24,6 +24,7 @@ type childRef struct {
 
 // childrenSection lists an entity's child entities (e.g. a Site's Locations).
 type childrenSection struct {
+	PauseNotice string
 	ControlPath string
 	Title       string
 	Items       []childRef

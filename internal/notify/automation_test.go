@@ -351,13 +351,13 @@ func TestAutomationConfirmedPauseOnlySuppressesMissingAndRechecks(t *testing.T) 
 	}
 	f.now = f.now.Add(2 * time.Hour)
 	checkAutomationPass(t, n)
-	if len(sender.sent) != 2 {
-		t.Fatal("late alert while paused", sender.sent)
+	if len(sender.sent) != 3 || !strings.Contains(sender.sent[2].Body, "helper") {
+		t.Fatal("expected a silent helper alert while paused", sender.sent)
 	}
 	observe(ctrl.Observation{Enabled: true, TimeZone: "UTC"})
 	checkAutomationPass(t, n)
 	if len(sender.sent) != 3 {
-		t.Fatal("missing alert after observed resume", sender.sent)
+		t.Fatal("missing alert inside resume grace period", sender.sent)
 	}
 }
 

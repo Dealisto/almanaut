@@ -10,12 +10,12 @@ import (
 )
 
 type ControlSnapshot struct {
-	NeedsObservation                bool
-	Automation                      domain.Automation
-	PairingID, LastPoll, ObservedAt int64
-	Target, PausedBy                string
-	Observed                        *ctrl.Observation
-	Recent                          []ControlStatus
+	NeedsObservation, RequiresDetachAcknowledgement bool
+	Automation                                      domain.Automation
+	PairingID, LastPoll, ObservedAt                 int64
+	Target, PausedBy                                string
+	Observed                                        *ctrl.Observation
+	Recent                                          []ControlStatus
 }
 
 type ControlStatus struct {
@@ -34,10 +34,14 @@ func AutomationControlSnapshot(ctx context.Context, db *sql.DB, id int64, now ti
 	if err != nil {
 		return s, err
 	}
+	if err := NewAutomationRepo(db).WithTx(tx).LoadPause(&s.Automation); err != nil {
+		return s, err
+	}
 	var observation string
-	err = tx.QueryRowContext(ctx, `SELECT g.id,g.target,g.last_poll,g.observed_at,g.observation,g.needs_observation,coalesce(p.actor,'unknown (host)')
+	err = tx.QueryRowContext(ctx, `SELECT g.id,g.target,g.last_poll,g.observed_at,g.observation,g.needs_observation,coalesce(p.actor,'unknown (host)'),
+		EXISTS(SELECT 1 FROM automation_protected_grants WHERE id=g.id)
 		FROM automation_control_grants g LEFT JOIN automation_control_pauses p ON p.automation_id=g.automation_id
-		WHERE g.automation_id=?`, id).Scan(&s.PairingID, &s.Target, &s.LastPoll, &s.ObservedAt, &observation, &s.NeedsObservation, &s.PausedBy)
+		WHERE g.automation_id=?`, id).Scan(&s.PairingID, &s.Target, &s.LastPoll, &s.ObservedAt, &observation, &s.NeedsObservation, &s.PausedBy, &s.RequiresDetachAcknowledgement)
 	if err == sql.ErrNoRows {
 		return s, nil
 	}
@@ -70,25 +74,29 @@ func AutomationControlSnapshot(ctx context.Context, db *sql.DB, id int64, now ti
 	return s, rows.Err()
 }
 
+const displayPauseColumns = "since,actor,observed_at,retained_grant_id,retained_since,retained_actor,retained_observed_at,retained_target,retained_host"
+
 func AutomationPagePauses(ctx context.Context, tx *sql.Tx, ids []int64, items []domain.Automation) error {
 	index := make(map[int64]int, len(items))
 	for i, a := range items {
 		index[a.ID] = i
 	}
 	return eachIDBatch(ids, func(placeholders string, args []any) error {
-		rows, err := tx.QueryContext(ctx, `SELECT automation_id,since,actor FROM automation_control_pauses WHERE automation_id IN (`+placeholders+")", args...)
+		rows, err := tx.QueryContext(ctx, `SELECT automation_id,`+displayPauseColumns+` FROM automation_display_pauses WHERE automation_id IN (`+placeholders+")", args...)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var id, since int64
+			var id, since, observedAt int64
 			var actor string
-			if err := rows.Scan(&id, &since, &actor); err != nil {
+			var retained domain.RetainedAutomationPause
+			if err := rows.Scan(&id, &since, &actor, &observedAt, &retained.PairingID, &retained.Since, &retained.Actor, &retained.ObservedAt, &retained.Target, &retained.Host); err != nil {
 				return err
 			}
 			i := index[id]
-			items[i].PausedSince, items[i].PausedBy = since, actor
+			items[i].RetainedPause = retained
+			items[i].PausedSince, items[i].PausedBy, items[i].PauseObservedAt = since, actor, observedAt
 		}
 		return rows.Err()
 	})
@@ -116,4 +124,15 @@ func AutomationPauseIDs(ctx context.Context, db *sql.DB) (map[int64]bool, error)
 		paused[id] = true
 	}
 	return paused, rows.Err()
+}
+
+// LoadPause reads the observation displayed on the public automation detail.
+func (r *AutomationRepo) LoadPause(a *domain.Automation) error {
+	retained := &a.RetainedPause
+	err := r.db.QueryRow("SELECT "+displayPauseColumns+" FROM automation_display_pauses WHERE automation_id=?", a.ID).
+		Scan(&a.PausedSince, &a.PausedBy, &a.PauseObservedAt, &retained.PairingID, &retained.Since, &retained.Actor, &retained.ObservedAt, &retained.Target, &retained.Host)
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	return err
 }

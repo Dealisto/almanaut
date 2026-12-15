@@ -275,6 +275,9 @@ func ImportContext(ctx context.Context, db *sql.DB, snap Snapshot) error {
 
 	err = WithTxContext(ctx, db, func(tx *sql.Tx) error {
 		if err := replaceInventory(tx, snap); err != nil {
+			if c := automationDetachConstraint(err); c != nil {
+				return &ImportValidationError{c}
+			}
 			return err
 		}
 		if err := reconcileSideTables(tx); err != nil {

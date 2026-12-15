@@ -167,7 +167,7 @@ func TestControlTimeoutOfflineLateReceiptAndReplay(t *testing.T) {
 	}
 }
 
-func TestControlIdentityChangeAbandonsDispatchedWork(t *testing.T) {
+func TestControlAcknowledgedDetachAbandonsDispatchedWork(t *testing.T) {
 	for _, tc := range []struct{ name, sql string }{
 		{"script", "UPDATE automations SET script_path='/replacement' WHERE id=?"},
 		{"scheduler", "UPDATE automations SET scheduler_kind='cron' WHERE id=?"},
@@ -186,6 +186,12 @@ func TestControlIdentityChangeAbandonsDispatchedWork(t *testing.T) {
 			if _, err := f.poll(ctrl.Poll{}); err != nil {
 				t.Fatal(err)
 			}
+			if _, err := NewUserRepo(db).Create(domain.User{Username: "owner", Role: domain.RoleAdmin, CreatedAt: f.now.Format(time.RFC3339), UpdatedAt: f.now.Format(time.RFC3339)}); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.change(ControlChange{Action: "revoke", AcknowledgeDetach: true}); err != nil {
+				t.Fatal(err)
+			}
 			if _, err := db.Exec(tc.sql, f.id); err != nil {
 				t.Fatal(err)
 			}
@@ -193,7 +199,7 @@ func TestControlIdentityChangeAbandonsDispatchedWork(t *testing.T) {
 				t.Fatal("stale grant", err)
 			}
 			history, err := NewChangelogRepo(db).ListForEntity("automation", f.id)
-			if err != nil || len(history) != 4 || history[0].Actor != "owner" || history[0].Changes[0].New != "abandoned (outcome unknown)" {
+			if err != nil || len(history) != 5 || history[0].Changes[0].New != "revoke" || history[1].Actor != "owner" || history[1].Changes[0].New != "abandoned (outcome unknown)" {
 				t.Fatal("abandoned work audit", history, err)
 			}
 		})

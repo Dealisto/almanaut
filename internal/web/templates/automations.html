@@ -18,7 +18,7 @@
   <tbody>
   {{range .Items}}
     <tr><td class="bulk-col">{{if canWrite}}<input type="checkbox" name="ids" value="{{.ID}}" form="bulkform" aria-label="Select {{.Name}}">{{end}}</td>
-      <td><a href="{{listRecordURL $.Controls.BasePath .ID}}">{{.Name}}</a>{{if .PausedSince}}<div><strong>Paused since {{controlTime .PausedSince}} by {{.PausedBy}}</strong></div>{{end}}{{with .Description}}<div class="muted">{{.}}</div>{{end}}</td>
+      <td><a href="{{listRecordURL $.Controls.BasePath .ID}}">{{.Name}}</a>{{with automationPauseNotice .}}<div><strong>{{.}}</strong></div>{{end}}{{with .Description}}<div class="muted">{{.}}</div>{{end}}</td>
       <td>{{.SchedulerKind}}</td>
       <td>{{.Schedule}}</td>
       <td>{{if .Enabled}}Yes{{else}}No{{end}}</td>

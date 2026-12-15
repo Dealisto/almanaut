@@ -18,6 +18,7 @@ var ErrControlInput = errors.New("invalid automation control action")
 // ControlChange carries the authenticated administrator and the pairing
 // displayed on the confirmation form. Only the explicit pair action mints a grant.
 type ControlChange struct {
+	AcknowledgeDetach                           bool
 	AutomationID, PairingID                     int64
 	Actor, Action, Target, TokenHash, RequestID string
 	Schedule                                    *ctrl.Schedule
@@ -31,7 +32,13 @@ func ChangeControlTx(ctx context.Context, tx *sql.Tx, c ControlChange, now time.
 	if err != nil {
 		return notFound(err)
 	}
-	if c.Actor == "" || kind != "systemd" {
+	if c.Actor == "" {
+		return ErrControlInput
+	}
+	if c.Action == "clear_pause" {
+		return clearRetainedPauseTx(ctx, tx, c, name, now)
+	}
+	if kind != "systemd" {
 		return ErrControlInput
 	}
 	if pairing != c.PairingID {
@@ -39,6 +46,7 @@ func ChangeControlTx(ctx context.Context, tx *sql.Tx, c ControlChange, now time.
 	}
 	switch c.Action {
 	case "pair", "revoke":
+		var acknowledged bool
 		if c.Action == "pair" {
 			if pairing != 0 {
 				return ErrControlConflict
@@ -52,17 +60,25 @@ func ChangeControlTx(ctx context.Context, tx *sql.Tx, c ControlChange, now time.
 			if pairing == 0 {
 				return ErrControlConflict
 			}
+			acknowledged, err = acknowledgeDetachTx(ctx, tx, c)
+			if err != nil {
+				return err
+			}
 			_, err = tx.ExecContext(ctx, `DELETE FROM automation_control_grants WHERE id=?`, pairing)
 		}
 		if err != nil {
 			return err
 		}
+		changes := []domain.FieldChange{
+			{Field: "Pairing", New: c.Action},
+			{Field: "Pairing ID", New: strconv.FormatInt(pairing, 10)},
+			{Field: "Local target", New: target},
+		}
+		if acknowledged {
+			changes = append(changes, domain.FieldChange{Field: "Detach warning", New: "acknowledged"})
+		}
 		return (&ChangelogRepo{db: tx}).Create(ChangeEvent{EntityType: "automation", EntityID: c.AutomationID, Label: name, Actor: c.Actor, Action: "control",
-			Changes: []domain.FieldChange{
-				{Field: "Pairing", New: c.Action},
-				{Field: "Pairing ID", New: strconv.FormatInt(pairing, 10)},
-				{Field: "Local target", New: target},
-			}, CreatedAt: now.UTC().Format(time.RFC3339)})
+			Changes: changes, CreatedAt: now.UTC().Format(time.RFC3339)})
 	}
 	if pairing == 0 {
 		return ErrControlConflict
@@ -160,6 +176,15 @@ func AcceptControlPoll(ctx context.Context, db *sql.DB, hash string, p ctrl.Poll
 		if observe && p.Observed != nil {
 			if p.Observed.Paused {
 				if err := attributeControlPause(ctx, tx, grant, p.Observed.PausedSince); err != nil {
+					return err
+				}
+			}
+			if !p.Observed.Paused {
+				// The previous raw observation survives an uncertain receipt.
+				// Only an accepted paused-to-active transition resets the clock.
+				if _, err := tx.ExecContext(ctx, `UPDATE automations SET resumed_at=?1, monitoring_since=?1
+					WHERE id=(SELECT automation_id FROM automation_control_grants WHERE id=?2
+					AND json_extract(nullif(observation,''),'$.paused')=1)`, now.UTC().Format(time.RFC3339Nano), grant); err != nil {
 					return err
 				}
 			}

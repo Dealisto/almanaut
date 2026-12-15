@@ -235,7 +235,7 @@ func TestAutomationControlBrowserAndPoll(t *testing.T) {
 	if w := post(admin, fields, true); w.Code != 303 {
 		t.Fatalf("enqueue run %d", w.Code)
 	}
-	revoke := url.Values{"action": {"revoke"}, "confirm": {"revoke"}, "pairing_id": {grant}}
+	revoke := url.Values{"action": {"revoke"}, "confirm": {"revoke"}, "pairing_id": {grant}, "acknowledge_detach": {"on"}}
 	poll(token, &beforeBodyRead{Reader: strings.NewReader("{}"), before: func() {
 		if w := post(admin, revoke, true); w.Code != 303 {
 			t.Fatalf("revoke %d", w.Code)

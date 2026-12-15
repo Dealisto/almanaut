@@ -78,6 +78,21 @@ func controlTime(ts int64) string {
 	return time.Unix(ts, 0).UTC().Format("2006-01-02 15:04:05 UTC")
 }
 
+func automationPauseNotice(a domain.Automation) string {
+	var notices []string
+	if a.PausedSince > 0 {
+		notice := "Paused since " + controlTime(a.PausedSince) + " by " + a.PausedBy
+		if a.PauseObservedAt < time.Now().Add(-domain.AutomationObservationFreshness).Unix() {
+			notice += ". Paused, not confirmed since " + controlTime(a.PauseObservedAt) + "."
+		}
+		notices = append(notices, notice)
+	}
+	if p := a.RetainedPause; p.PairingID != 0 {
+		notices = append(notices, "Last confirmed pause on the detached host began "+controlTime(p.Since)+" by "+p.Actor+". Last observed "+controlTime(p.ObservedAt)+".")
+	}
+	return strings.Join(notices, " ")
+}
+
 type controlForm struct {
 	Action, Label, Confirmation, Kind string
 }
@@ -93,10 +108,10 @@ var controlForms = []controlForm{
 
 type controlPageData struct {
 	store.ControlSnapshot
-	Title, Credential, RequestID, ObservedAge string
-	Forms                                     []controlForm
-	Weekdays                                  map[int]string
-	Offline, ScheduleDrift, EnabledDrift      bool
+	Title, Credential, RequestID, ObservedAge, PauseNotice string
+	Forms                                                  []controlForm
+	Weekdays                                               map[int]string
+	Offline, ScheduleDrift, EnabledDrift                   bool
 }
 
 func automationControlPage(db *sql.DB) http.HandlerFunc {
@@ -111,8 +126,11 @@ func automationControlPage(db *sql.DB) http.HandlerFunc {
 			var err error
 			token, err = changeAutomationControl(r, db, id)
 			switch {
-			case errors.Is(err, errControlAdmin):
+			case errors.Is(err, errControlAdmin), errors.Is(err, store.ErrControlAdmin):
 				http.Error(w, "administrator required", http.StatusForbidden)
+				return
+			case errors.Is(err, store.ErrControlDetach):
+				http.Error(w, err.Error(), http.StatusConflict)
 				return
 			case errors.Is(err, store.ErrControlInput):
 				http.Error(w, "invalid action, confirmation or schedule", http.StatusBadRequest)
@@ -141,8 +159,11 @@ func automationControlPage(db *sql.DB) http.HandlerFunc {
 		}
 		data := controlPageData{ControlSnapshot: s, Title: "Timer control", Credential: token, RequestID: hex.EncodeToString(nonce[:]),
 			Forms: controlForms, Weekdays: map[int]string{1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday", 6: "Saturday", 7: "Sunday"},
-			Offline: s.LastPoll == 0 || now.Sub(time.Unix(s.LastPoll, 0)) > 5*time.Minute}
+			Offline: s.LastPoll == 0 || now.Sub(time.Unix(s.LastPoll, 0)) > domain.AutomationObservationFreshness}
 		if o := s.Observed; o != nil {
+			if o.Paused && !s.NeedsObservation {
+				data.PauseNotice = automationPauseNotice(domain.Automation{PausedSince: o.PausedSince, PausedBy: s.PausedBy, PauseObservedAt: s.ObservedAt})
+			}
 			data.ObservedAge = now.Sub(time.Unix(s.ObservedAt, 0)).Round(time.Second).String()
 			documented := strings.TrimSpace(s.Automation.Schedule)
 			data.ScheduleDrift = !strings.EqualFold(documented, strings.TrimSpace(o.Effective))
@@ -159,7 +180,7 @@ var errControlAdmin = errors.New("administrator required")
 
 func changeAutomationControl(r *http.Request, db *sql.DB, id int64) (string, error) {
 	form := r.PostForm
-	c := store.ControlChange{AutomationID: id, Action: form.Get("action"), RequestID: form.Get("request_id"), Target: form.Get("target")}
+	c := store.ControlChange{AutomationID: id, AcknowledgeDetach: form.Get("acknowledge_detach") == "on", Action: form.Get("action"), RequestID: form.Get("request_id"), Target: form.Get("target")}
 	if c.Action == "" || form.Get("confirm") != c.Action {
 		return "", store.ErrControlInput
 	}

@@ -157,6 +157,9 @@ func (r *HostRepo) List() ([]domain.Host, error) {
 func (r *HostRepo) Delete(id int64) error {
 	_, err := r.db.Exec(`DELETE FROM hosts WHERE id = ?`, id)
 	if err != nil {
+		if c := automationDetachConstraint(err); c != nil {
+			return c
+		}
 		return fmt.Errorf("delete host: %w", err)
 	}
 	return cleanupAfterScriptMutation(r.db)

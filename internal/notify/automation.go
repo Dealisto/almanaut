@@ -72,6 +72,7 @@ type automationCandidate struct {
 	channel        AutomationChannel
 	lastAttempt    int64
 	failureBacklog int64
+	silentHelper   bool
 }
 
 func (n *AutomationNotifier) candidates(ctx context.Context) ([]automationCandidate, error) {
@@ -118,6 +119,17 @@ func (n *AutomationNotifier) candidates(ctx context.Context) ([]automationCandid
 		}
 	}
 	for _, channel := range n.channels {
+		if n.ControlEnabled {
+			ids, err := store.PendingSilentHelpers(ctx, n.db, channel.name, channel.destination, now)
+			if err != nil {
+				return nil, err
+			}
+			for _, id := range ids {
+				candidates = append(candidates, automationCandidate{
+					key: store.AutomationAlertKey{AutomationID: id, Channel: channel.name}, channel: channel, silentHelper: true,
+				})
+			}
+		}
 		pending, err := store.PendingAutomationFailures(ctx, n.db, channel.name, channel.destination, now)
 		if err != nil {
 			return nil, err
@@ -152,6 +164,11 @@ func (n *AutomationNotifier) deliver(ctx context.Context, c automationCandidate)
 			return err
 		}
 		now := n.now()
+		if c.silentHelper {
+			attempt, err = store.ReserveSilentHelperTx(ctx, tx, c.key, c.channel.destination, now)
+			body = fmt.Sprintf("Automation #%d (%s): the helper has stopped confirming the paused timer. Check the helper and timer on the host.", a.ID, a.Name)
+			return err
+		}
 		if c.failureBacklog > 0 {
 			var episode int64
 			attempt, episode, err = store.ReserveAutomationFailureTx(ctx, tx, c.key, c.channel.destination, now)
@@ -183,6 +200,8 @@ func (n *AutomationNotifier) deliver(ctx context.Context, c automationCandidate)
 	finish := store.FinishAutomationAlert
 	if c.failureBacklog > 0 {
 		finish = store.FinishAutomationFailure
+	} else if c.silentHelper {
+		finish = store.FinishSilentHelper
 	}
 	err = errors.Join(err, finish(ctx, n.db, attempt, err == nil))
 	return err == nil, err

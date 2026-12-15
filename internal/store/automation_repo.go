@@ -28,12 +28,12 @@ func (r *AutomationRepo) GetTx(tx *sql.Tx, id int64) (domain.Automation, error) 
 
 const automationFields = `name, description, host_id, scheduler_kind, schedule, enabled,
 	script_path, notes, expected_interval_minutes, alerts_enabled`
-const selectAutomation = "SELECT id, " + automationFields + ", monitoring_since FROM automations"
+const selectAutomation = "SELECT id, " + automationFields + ", monitoring_since, resumed_at FROM automations"
 
 func scanAutomation(s scanner) (domain.Automation, error) {
 	var a domain.Automation
 	err := s.Scan(&a.ID, &a.Name, &a.Description, &a.HostID, &a.SchedulerKind, &a.Schedule,
-		&a.Enabled, &a.ScriptPath, &a.Notes, &a.ExpectedIntervalMinutes, &a.AlertsEnabled, &a.MonitoringSince)
+		&a.Enabled, &a.ScriptPath, &a.Notes, &a.ExpectedIntervalMinutes, &a.AlertsEnabled, &a.MonitoringSince, &a.ResumedAt)
 	return a, notFound(err)
 }
 
@@ -110,6 +110,9 @@ func (r *AutomationRepo) Update(a domain.Automation) error {
 }
 
 func automationWriteError(err error) error {
+	if c := automationDetachConstraint(err); c != nil {
+		return c
+	}
 	var code interface{ Code() int }
 	if errors.As(err, &code) && code.Code() == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY {
 		return &ConstraintError{Reason: "host does not exist"}
@@ -120,7 +123,7 @@ func automationWriteError(err error) error {
 func (r *AutomationRepo) Delete(id int64) error {
 	res, err := r.db.Exec("DELETE FROM automations WHERE id=?", id)
 	if err != nil {
-		return err
+		return automationWriteError(err)
 	}
 	if err := rowsAffectedOrNotFound(res); err != nil {
 		return err
