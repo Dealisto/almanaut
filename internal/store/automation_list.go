@@ -41,12 +41,13 @@ func init() {
 // indexed order as run history. A confirmed pause suppresses missing reports,
 // while a reported failure remains visible.
 func AutomationListPage(ctx context.Context, tx *sql.Tx, spec InventoryQuery, filter InventoryFilter, controlEnabled bool, limit, offset int) ([]domain.Automation, int, error) {
-	pauseSince, pauseJoin := "NULL", ""
+	pauseSince, currentPause, pauseJoin := "NULL", "NULL", ""
 	if controlEnabled {
 		pauseSince = "p.since"
-		pauseJoin = " LEFT JOIN automation_control_pauses p ON p.automation_id=a.id"
+		currentPause = "CASE WHEN p.needs_observation=0 THEN p.since END"
+		pauseJoin = " LEFT JOIN automation_last_known_pauses p ON p.automation_id=a.id"
 	}
-	state := "almanaut_automation_state(a.enabled,a.expected_interval_minutes,a.monitoring_since,r.status,r.event_at,?," + pauseSince + ",a.resumed_at)"
+	state := "almanaut_automation_state(a.enabled,a.expected_interval_minutes,a.monitoring_since,r.status,r.event_at,?," + currentPause + ",a.resumed_at)"
 	pauseColumn := "COALESCE(" + pauseSince + ",0) AS paused_since"
 	spec.Table = `(SELECT a.*, COALESCE(r.event_at,'') AS last_run_at, ` + pauseColumn + ", " + state + ` AS run_state
 		FROM automations a LEFT JOIN automation_runs r ON r.id=(

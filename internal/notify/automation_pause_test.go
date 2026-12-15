@@ -143,3 +143,38 @@ func TestPausedHelperSilenceIsIndependentOfRunFailures(t *testing.T) {
 	check(a, 2, 1)
 	check(b, 3, 2)
 }
+
+func TestUnconfirmedPauseSendsSilenceAndRunAlerts(t *testing.T) {
+	f := newAutomationFixture(t)
+	observe := pairMonitoringFixture(t, f)
+	observe(&ctrl.Observation{Paused: true, PausedSince: f.now.Unix(), TimeZone: "UTC"})
+	if _, err := f.db.Exec("UPDATE automation_control_grants SET needs_observation=1 WHERE automation_id=?", f.id); err != nil {
+		t.Fatal(err)
+	}
+	ntfy, discord := &fakeSender{}, &fakeSender{}
+	n := f.notifier(NewAutomationChannel("ntfy", "fixture-topic", ntfy), NewAutomationChannel("discord", "fixture-hook", discord))
+	n.ControlEnabled = true
+	checkAutomationPass(t, n)
+	f.now = f.now.Add(72 * time.Hour)
+	observe(nil)
+	checkAutomationPass(t, n)
+	f.report(t, "reported-failure", "failed", f.now)
+	checkAutomationPass(t, n)
+	checkAutomationPass(t, n)
+	for channel, sender := range map[string]*fakeSender{"ntfy": ntfy, "discord": discord} {
+		var silence, late, failed int
+		for _, msg := range sender.sent {
+			switch {
+			case strings.Contains(msg.Body, "helper has stopped confirming"):
+				silence++
+			case strings.Contains(msg.Body, "expected interval"):
+				late++
+			case strings.Contains(msg.Body, "failed"):
+				failed++
+			}
+		}
+		if silence != 1 || late != 1 || failed != 1 || len(sender.sent) != 3 {
+			t.Errorf("%s after 72 hours: silence=%d late=%d failed=%d total=%d", channel, silence, late, failed, len(sender.sent))
+		}
+	}
+}

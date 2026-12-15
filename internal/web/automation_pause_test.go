@@ -275,3 +275,85 @@ func TestProtectedDetachAcrossInventoryRoutes(t *testing.T) {
 		})
 	}
 }
+
+func TestUnconfirmedPauseAfterDeliveredChange(t *testing.T) {
+	for _, outcome := range []string{"timed_out", "authorization_lost_after_delivery"} {
+		t.Run(outcome, func(t *testing.T) {
+			f := newPausePageFixture(t)
+			admin := seedUserAndLogin(t, f.handler, f.db, "reviewer", domain.RoleAdmin)
+			seedUserAndLogin(t, f.handler, f.db, "issuer", domain.RoleAdmin)
+			now := time.Now().UTC().Truncate(time.Second)
+			last := now.Add(-72 * time.Hour)
+			if _, err := f.db.Exec("UPDATE automations SET expected_interval_minutes=60, alerts_enabled=1, monitoring_since=? WHERE id=?", last.Format(time.RFC3339), f.id); err != nil {
+				t.Fatal(err)
+			}
+			f.poll(t, last, &ctrl.Observation{Paused: true, PausedSince: last.Add(-time.Hour).Unix(), TimeZone: "UTC"})
+			err := store.WithTx(f.db, func(tx *sql.Tx) error {
+				return store.ChangeControlTx(t.Context(), tx, store.ControlChange{
+					AutomationID: f.id, PairingID: f.pairing, Actor: "issuer", Action: "resume", RequestID: strings.Repeat("b", 32),
+				}, last)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.poll(t, last, nil)
+			if outcome == "authorization_lost_after_delivery" {
+				if _, err := f.db.Exec("UPDATE users SET role='viewer' WHERE username='issuer'"); err != nil {
+					t.Fatal(err)
+				}
+				f.poll(t, last.Add(time.Second), nil)
+			}
+			f.poll(t, now, nil)
+			s, err := store.AutomationControlSnapshot(t.Context(), f.db, f.id, now)
+			if err != nil || len(s.Recent) != 1 || s.Recent[0].State != outcome || !s.NeedsObservation {
+				t.Fatalf("unexpected request outcome: %v, %v", s.Recent, err)
+			}
+			page := func(path string) string {
+				t.Helper()
+				w := getWith(t, f.handler, admin, path)
+				if w.Code != http.StatusOK {
+					t.Fatalf("GET %s: %d", path, w.Code)
+				}
+				return w.Body.String()
+			}
+			for _, path := range []string{"/automations?status=paused", "/automations?status=late", f.path, f.path + "/control"} {
+				body := page(path)
+				if !strings.Contains(body, "Paused, not confirmed since") || !strings.Contains(body, `datetime="`+last.Format(time.RFC3339)+`"`) {
+					t.Errorf("GET %s lost the last confirmed pause or its timestamp", path)
+				}
+			}
+			checkAttention := func(group string) {
+				t.Helper()
+				for _, path := range []string{"/", "/checks"} {
+					body := page(path)
+					for _, title := range []string{group, "Silent automation helpers"} {
+						_, after, found := strings.Cut(body, title)
+						items, _, _ := strings.Cut(after, "</ul>")
+						if !found || !strings.Contains(items, `href="`+f.path+`"`) {
+							t.Errorf("GET %s missing %s link to %s", path, title, f.path)
+						}
+					}
+					if path == "/" && !strings.Contains(body, `href="/checks#automation-health">Silent automation helpers</a>`) {
+						t.Error("dashboard missing helper-silence link to checks")
+					}
+				}
+			}
+			checkAttention("Late automations")
+			err = store.WithTx(f.db, func(tx *sql.Tx) error {
+				_, _, err := store.NewBackupRunRepo(f.db).RecordAutomationTx(tx, domain.BackupRun{AutomationID: f.id, RunID: "reported-failure", Status: "failed", CompletedAt: now.Format(time.RFC3339)}, now)
+				return err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkAttention("Failed automations")
+			if body := page("/automations?status=failed"); !strings.Contains(body, "Paused, not confirmed since") || !strings.Contains(body, ">Failed</span>") {
+				t.Error("failed run and last known pause must both be visible")
+			}
+			f.poll(t, now, &ctrl.Observation{Enabled: true, TimeZone: "UTC"})
+			if strings.Contains(page("/checks"), "Silent automation helpers") || strings.Contains(page(f.path), "Paused, not confirmed since") {
+				t.Error("fresh active observation did not clear pause and silence")
+			}
+		})
+	}
+}

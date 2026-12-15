@@ -46,7 +46,7 @@
   <p><strong>{{if .Offline}}Helper offline{{else}}Helper online{{end}}</strong></p>
   {{with .Observed}}
   <p>Observed {{template "automation-time" $.ObservedAt}}.</p>
-  {{if $.NeedsObservation}}<p><strong>Awaiting a new observation after a timer change. The values below describe the previous observation.</strong></p>{{else if .Paused}}{{template "automation-pause" $.Automation}}{{end}}
+  {{if $.NeedsObservation}}<p><strong>Awaiting a new observation after a timer change. The values below describe the previous observation.</strong></p>{{end}}{{if .Paused}}{{template "automation-pause" $.Automation}}{{end}}
   <dl class="def-grid">
     <div class="field-pair"><dt>Timer</dt><dd>{{if .Enabled}}Enabled{{else}}Disabled{{end}}{{if .Paused}}, paused{{end}}</dd></div>
     <div class="field-pair"><dt>Service</dt><dd>{{if .Running}}Running{{else}}Idle{{end}}</dd></div>

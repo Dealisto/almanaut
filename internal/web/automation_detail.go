@@ -35,7 +35,10 @@ func loadAutomationSummary(ctx context.Context, db *sql.DB, id int64, control bo
 	}
 	if o := s.Observed; o != nil && !s.NeedsObservation {
 		if o.Paused {
-			view.State, view.PausedSince, view.PausedBy = "paused", o.PausedSince, s.PausedBy
+			view.PausedSince, view.PausedBy = o.PausedSince, s.PausedBy
+			if state != "failed" {
+				view.State = "paused"
+			}
 		} else if o.NextAt > now.Unix() {
 			view.NextAt = o.NextAt
 		}
