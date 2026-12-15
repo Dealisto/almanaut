@@ -160,7 +160,9 @@ func TestKnownPauseSurvivesAcknowledgedDetachUntilAdminClear(t *testing.T) {
 		t.Helper()
 		for _, page := range []string{"/automations", f.path} {
 			rec := getWith(t, h, reader, page)
-			if rec.Code != http.StatusOK || strings.Contains(strings.ToLower(rec.Body.String()), retained) != want {
+			// Cleared evidence must remain in the detail page's change history.
+			status, _, _ := strings.Cut(rec.Body.String(), `<div id="activity"`)
+			if rec.Code != http.StatusOK || strings.Contains(strings.ToLower(status), retained) != want {
 				t.Errorf("%s: retained pause visible=%v, want %v (HTTP %d)", page, !want, want, rec.Code)
 			}
 		}

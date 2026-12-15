@@ -54,7 +54,7 @@ func automationResource(automations *store.AutomationRepo, hosts *store.HostRepo
 				}
 				section.PauseNotice = automationPauseNotice(a)
 			}
-			if controlEnabled && a.SchedulerKind == "systemd" {
+			if controlEnabled && (a.SchedulerKind == "systemd" || a.RetainedPause.PairingID != 0) {
 				section.ControlPath = cat.path("automation", a.ID) + "/control"
 			}
 			return section, nil

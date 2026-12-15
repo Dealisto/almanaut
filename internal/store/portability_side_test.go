@@ -20,6 +20,7 @@ var notInSnapshot = map[string]string{
 	"automation_failure_deliveries": "per-destination delivery cursors; cascade on automation replacement",
 	"automation_script_cleanup":     "instance-wide cleanup intent; survives inventory replacement",
 
+	"automation_retained_pauses":    "previous host pause evidence; blocks inventory replacement until manually cleared",
 	"automation_silence_deliveries": "per-destination silence receipts for a confirmed pause; cascade on revocation",
 	"automation_alerts":             "per-destination incident receipts; cascade with automation inventory replacement",
 	"health_rule_settings":          "per-instance health policy; preserved across inventory imports",

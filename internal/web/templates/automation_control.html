@@ -4,6 +4,16 @@
   <a class="btn" href="/automations/{{.Automation.ID}}">Automation details</a>
 </div>
 
+{{with .Automation.RetainedPause}}{{if .PairingID}}
+<section class="panel"><h2>Last confirmed pause on a detached host</h2>
+  <p>Target <code>{{.Target}}</code>{{with .Host}} on {{.}}{{end}} was paused since {{controlTime .Since}} by {{.Actor}}. Last observed {{controlTime .ObservedAt}}.</p>
+  <form class="stack" method="post">{{csrfField}}
+    <input type="hidden" name="pairing_id" value="{{.PairingID}}">
+    <label class="check"><input type="checkbox" required name="confirm" value="clear_pause"> I checked the timer on the detached host and want to clear this saved observation.</label>
+    <button class="btn" name="action" value="clear_pause">Clear saved pause</button>
+  </form>
+</section>
+{{end}}{{end}}
 {{if ne .Automation.SchedulerKind "systemd"}}
 <section class="panel"><p>This automation uses {{.Automation.SchedulerKind}}. Host control requires a systemd timer.</p></section>
 {{else if not .PairingID}}
@@ -66,6 +76,7 @@
 <section class="panel"><h2>Revoke pairing</h2>
   <form class="stack" method="post">{{csrfField}}<input type="hidden" name="pairing_id" value="{{.PairingID}}">
     <label><input type="checkbox" name="confirm" value="revoke" required> Invalidate the helper credential and abandon outstanding requests. An already delivered action may still complete on the host.</label>
+    {{if .RequiresDetachAcknowledgement}}<label class="check"><input type="checkbox" required name="acknowledge_detach" value="on"> I understand that the timer may remain paused on the host and a delivered request may still complete. I will verify the timer on that host.</label>{{end}}
     <button class="btn btn-danger" name="action" value="revoke">Revoke pairing</button>
   </form>
 </section>

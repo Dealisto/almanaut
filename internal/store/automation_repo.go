@@ -110,6 +110,9 @@ func (r *AutomationRepo) Update(a domain.Automation) error {
 }
 
 func automationWriteError(err error) error {
+	if c := automationDetachConstraint(err); c != nil {
+		return c
+	}
 	var code interface{ Code() int }
 	if errors.As(err, &code) && code.Code() == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY {
 		return &ConstraintError{Reason: "host does not exist"}
@@ -120,7 +123,7 @@ func automationWriteError(err error) error {
 func (r *AutomationRepo) Delete(id int64) error {
 	res, err := r.db.Exec("DELETE FROM automations WHERE id=?", id)
 	if err != nil {
-		return err
+		return automationWriteError(err)
 	}
 	if err := rowsAffectedOrNotFound(res); err != nil {
 		return err

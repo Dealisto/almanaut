@@ -79,14 +79,18 @@ func controlTime(ts int64) string {
 }
 
 func automationPauseNotice(a domain.Automation) string {
-	if a.PausedSince == 0 {
-		return ""
+	var notices []string
+	if a.PausedSince > 0 {
+		notice := "Paused since " + controlTime(a.PausedSince) + " by " + a.PausedBy
+		if a.PauseObservedAt < time.Now().Add(-domain.AutomationObservationFreshness).Unix() {
+			notice += ". Paused, not confirmed since " + controlTime(a.PauseObservedAt) + "."
+		}
+		notices = append(notices, notice)
 	}
-	notice := "Paused since " + controlTime(a.PausedSince) + " by " + a.PausedBy
-	if a.PauseObservedAt < time.Now().Add(-domain.AutomationObservationFreshness).Unix() {
-		notice += ". Paused, not confirmed since " + controlTime(a.PauseObservedAt) + "."
+	if p := a.RetainedPause; p.PairingID != 0 {
+		notices = append(notices, "Last confirmed pause on the detached host began "+controlTime(p.Since)+" by "+p.Actor+". Last observed "+controlTime(p.ObservedAt)+".")
 	}
-	return notice
+	return strings.Join(notices, " ")
 }
 
 type controlForm struct {
@@ -122,8 +126,11 @@ func automationControlPage(db *sql.DB) http.HandlerFunc {
 			var err error
 			token, err = changeAutomationControl(r, db, id)
 			switch {
-			case errors.Is(err, errControlAdmin):
+			case errors.Is(err, errControlAdmin), errors.Is(err, store.ErrControlAdmin):
 				http.Error(w, "administrator required", http.StatusForbidden)
+				return
+			case errors.Is(err, store.ErrControlDetach):
+				http.Error(w, err.Error(), http.StatusConflict)
 				return
 			case errors.Is(err, store.ErrControlInput):
 				http.Error(w, "invalid action, confirmation or schedule", http.StatusBadRequest)
@@ -173,7 +180,7 @@ var errControlAdmin = errors.New("administrator required")
 
 func changeAutomationControl(r *http.Request, db *sql.DB, id int64) (string, error) {
 	form := r.PostForm
-	c := store.ControlChange{AutomationID: id, Action: form.Get("action"), RequestID: form.Get("request_id"), Target: form.Get("target")}
+	c := store.ControlChange{AutomationID: id, AcknowledgeDetach: form.Get("acknowledge_detach") == "on", Action: form.Get("action"), RequestID: form.Get("request_id"), Target: form.Get("target")}
 	if c.Action == "" || form.Get("confirm") != c.Action {
 		return "", store.ErrControlInput
 	}

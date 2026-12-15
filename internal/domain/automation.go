@@ -21,14 +21,21 @@ type Automation struct {
 	ExpectedIntervalMinutes int64  `yaml:"expected_interval_minutes" json:"expected_interval_minutes"`
 	AlertsEnabled           bool   `yaml:"alerts_enabled" json:"alerts_enabled"`
 
-	PauseObservedAt int64  `yaml:"-" json:"-"`
-	PausedSince     int64  `yaml:"-" json:"-"`
-	PausedBy        string `yaml:"-" json:"-"`
-	RunState        string `yaml:"-" json:"-"` // derived for inventory lists
+	RetainedPause   RetainedAutomationPause `yaml:"-" json:"-"`
+	PauseObservedAt int64                   `yaml:"-" json:"-"`
+	PausedSince     int64                   `yaml:"-" json:"-"`
+	PausedBy        string                  `yaml:"-" json:"-"`
+	RunState        string                  `yaml:"-" json:"-"` // derived for inventory lists
 
 	// MonitoringSince is the start of the current monitoring policy in UTC.
 	MonitoringSince string `yaml:"-" json:"-"`
 	ResumedAt       string `yaml:"-" json:"-"` // server time of the last confirmed resume
+}
+
+// RetainedAutomationPause identifies the last observation of a detached host.
+type RetainedAutomationPause struct {
+	PairingID, Since, ObservedAt int64
+	Actor, Target, Host          string
 }
 
 const AutomationObservationFreshness = 5 * time.Minute
