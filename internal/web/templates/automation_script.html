@@ -3,6 +3,7 @@
 <a class="btn" href="/automations/{{.ID}}">Automation details</a></div>
 <section class="panel">
 <h2>{{if .Enabled}}Viewing enabled{{else}}Viewing disabled{{end}}</h2>
+{{if .ShowCleanupPending}}<p role="status">The upload credential has been revoked. Physical database cleanup is pending. See <a href="/tasks">Scheduled tasks</a> for progress.</p>{{end}}
 <p>Scripts may contain passwords or API keys. Administrators can read stored copies, and full database backups contain them.</p>
 {{if .UploadToken}}<p>Save this upload credential on the host. It is shown once and can only replace this automation’s copy.</p><code>{{.UploadToken}}</code>{{end}}
 {{if .Enabled}}

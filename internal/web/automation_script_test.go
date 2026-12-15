@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"crypto/sha256"
+	"database/sql"
 	"fmt"
 	"log"
 	"net/http"
@@ -120,13 +121,64 @@ func TestPrivateScriptConsentVisibilityAndRevocation(t *testing.T) {
 	if strings.Contains(logs.String(), canary) || strings.Contains(logs.String(), token) {
 		t.Fatal("private content logged")
 	}
-	if w := post(admin, "disable", false); w.Code != 303 {
-		t.Fatalf("disable %d", w.Code)
+	reader, err := db.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Rollback()
+	var copies int
+	if err := reader.QueryRow("SELECT count(*) FROM automation_scripts").Scan(&copies); err != nil || copies != 1 {
+		t.Fatalf("pinned snapshot: %d, %v", copies, err)
+	}
+	if _, err := db.Exec("PRAGMA busy_timeout=10"); err != nil {
+		t.Fatal(err)
+	}
+	w = post(admin, "disable", false)
+	if w.Code != 303 {
+		t.Fatalf("disable with pinned reader: HTTP %d", w.Code)
+	}
+	w = get(admin, w.Header().Get("Location"))
+	if w.Code != 200 || !containsAll(w.Body.String(), "Viewing disabled", "cleanup is pending", `href="/tasks"`) {
+		t.Fatal("missing successful disable status and cleanup task link")
 	}
 	if got := put(path, token, date, source); got != 401 {
 		t.Fatalf("revoked upload %d", got)
 	}
 	if w := get(admin, path); strings.Contains(w.Body.String(), canary) {
 		t.Fatal("copy survived disable")
+	}
+}
+
+func TestInventorySavesDuringPendingScriptCleanup(t *testing.T) {
+	srv, db := newTestServerDB(t)
+	reader, err := db.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Rollback()
+	var snapshot int
+	if err := reader.QueryRow("SELECT generation FROM automation_script_cleanup").Scan(&snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("PRAGMA busy_timeout=10; UPDATE automation_script_cleanup SET rebuild=0, generation=generation+1"); err != nil {
+		t.Fatal(err)
+	}
+	check := func(operation string, rec *httptest.ResponseRecorder) {
+		t.Helper()
+		if rec.Code != http.StatusSeeOther {
+			t.Errorf("%s while cleanup pending: HTTP %d", operation, rec.Code)
+		}
+	}
+	check("host create", postForm(t, srv, "/hosts", url.Values{"name": {"fixture"}, "type": {"vm"}}))
+	check("host edit", postForm(t, srv, "/hosts/1", url.Values{"name": {"edited"}, "type": {"vm"}}))
+	check("bulk edit", postForm(t, srv, "/hosts/bulk", url.Values{"action": {"set-field"}, "ids": {"1"}, "field": {"notes"}, "value": {"fixture"}}))
+	check("host delete", postForm(t, srv, "/hosts/1/delete", nil))
+	check("CSV import", uploadCSV(t, srv, "host", "name,type\ncsv,vm\n"))
+	token := csvReviewToken(t, uploadCSVPreview(t, srv, "host", "name,type\nreview,vm\n", "patch"))
+	check("CSV apply", confirmCSVPreview(t, srv, token))
+	check("full import", uploadImport(t, srv, "version: 1\nhosts:\n  - id: 1\n    name: final\n    type: vm\n", true))
+	host, err := store.NewHostRepo(db).Get(1)
+	if err != nil || host.Name != "final" {
+		t.Fatalf("replacement missing: %+v, %v", host, err)
 	}
 }

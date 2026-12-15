@@ -103,10 +103,7 @@ func (r *AutomationRepo) Update(a domain.Automation) error {
 	if err != nil {
 		return automationWriteError(err)
 	}
-	if err := rowsAffectedOrNotFound(res); err != nil {
-		return err
-	}
-	return cleanupAfterScriptMutation(r.db)
+	return rowsAffectedOrNotFound(res)
 }
 
 func automationWriteError(err error) error {
@@ -122,8 +119,5 @@ func (r *AutomationRepo) Delete(id int64) error {
 	if err != nil {
 		return err
 	}
-	if err := rowsAffectedOrNotFound(res); err != nil {
-		return err
-	}
-	return cleanupAfterScriptMutation(r.db)
+	return rowsAffectedOrNotFound(res)
 }

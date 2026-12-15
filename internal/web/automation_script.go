@@ -53,7 +53,7 @@ func privateScript(db *sql.DB) http.HandlerFunc {
 					serverError(w, r, err)
 					return
 				}
-				http.Redirect(w, r, r.URL.Path, http.StatusSeeOther)
+				http.Redirect(w, r, r.URL.Path+"?disabled=1", http.StatusSeeOther)
 				return
 			default:
 				http.Error(w, "invalid action", 400)
@@ -67,10 +67,11 @@ func privateScript(db *sql.DB) http.HandlerFunc {
 		}
 		render(w, r, "automation_script.html", struct {
 			store.AutomationScript
-			Title       string
-			ID          int64
-			UploadToken string
-		}{script, "Private script copy", id, token})
+			Title              string
+			ID                 int64
+			UploadToken        string
+			ShowCleanupPending bool
+		}{script, "Private script copy", id, token, r.URL.Query().Get("disabled") == "1" && !script.Enabled && script.CleanupPending})
 	}
 }
 

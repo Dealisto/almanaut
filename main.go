@@ -125,7 +125,7 @@ func main() {
 	// for admins, even before any job is registered below.
 	runner := job.New(log.Default())
 	runner.Register(job.Definition{
-		Name: "private-script-cleanup", Title: "Private script database cleanup", Interval: time.Minute, Timeout: time.Hour,
+		Name: "private-script-cleanup", Title: "Private script database cleanup", Interval: time.Minute, MaxBackoff: time.Hour, Timeout: time.Hour,
 		Run: func(ctx context.Context) error { return store.CleanupAutomationScripts(ctx, db) },
 	})
 	var databaseBackups *backup.Manager

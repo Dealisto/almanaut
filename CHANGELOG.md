@@ -44,7 +44,7 @@ details are listed there.
 ### Fixed
 - Preserve caller-exported variables in jobs launched by the automation reporting wrapper.
 - Deliver each automation failure episode once per destination across start reports, notification outages and run-history pruning.
-- Remove retired private script data from the live database and WAL, including inventory cascades. Resume interrupted cleanup and rebuild pre-upgrade database pages.
+- Remove retired private script data from the live database and WAL in the background. Inventory saves complete while cleanup is pending. Retry interrupted cleanup with backoff and rebuild only databases that could contain older script remnants.
 
 ## [1.2.1] - 2026-12-15
 

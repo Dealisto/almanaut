@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/Dealisto/almanaut/internal/domain"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 func TestRetiredAutomationScriptAbsentFromDatabaseFiles(t *testing.T) {
@@ -81,6 +82,9 @@ func TestRetiredAutomationScriptAbsentFromDatabaseFiles(t *testing.T) {
 					t.Fatalf("replacement missing: %v", err)
 				}
 			}
+			if err := CleanupAutomationScripts(ctx, db); err != nil {
+				t.Fatal(err)
+			}
 			for _, suffix := range []string{"", "-wal"} {
 				if fileContainsScriptMarker(t, path+suffix, marker) {
 					t.Errorf("retired test marker present in %s", "database"+suffix)
@@ -134,11 +138,17 @@ func TestScriptDisableReportsUnfinishedCheckpoint(t *testing.T) {
 	if err := reader.QueryRow("SELECT source FROM automation_scripts").Scan(&snapshot); err != nil || snapshot != marker {
 		t.Fatalf("old snapshot: %v", err)
 	}
-	if err := DisableAutomationScript(ctx, db, id); !errors.Is(err, ErrScriptCleanupPending) {
+	if err := DisableAutomationScript(ctx, db, id); err != nil {
 		t.Fatalf("disable with pinned reader: %v", err)
 	}
 	if ok, err := CanUploadAutomationScript(ctx, db, id, "test"); err != nil || ok {
 		t.Fatalf("grant after logical deletion: %t, %v", ok, err)
+	}
+	if _, err := db.Exec("PRAGMA busy_timeout=10"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CleanupAutomationScripts(ctx, db); err == nil || !strings.Contains(err.Error(), "checkpoint blocked") {
+		t.Fatalf("expected background checkpoint to wait for a reader: %v", err)
 	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
@@ -311,7 +321,7 @@ func TestScriptCleanupConcurrentRetirements(t *testing.T) {
 	}
 	close(start)
 	for range workers {
-		if err := <-results; err != nil && !errors.Is(err, ErrScriptCleanupPending) {
+		if err := <-results; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -322,5 +332,84 @@ func TestScriptCleanupConcurrentRetirements(t *testing.T) {
 		if fileContainsScriptMarker(t, path, marker) || fileContainsScriptMarker(t, path+"-wal", marker) {
 			t.Fatal("stale generation acknowledged")
 		}
+	}
+}
+
+func TestScriptCleanupUpgradeWithoutScriptSchema(t *testing.T) {
+	for _, tc := range []struct{ name, last string }{
+		{"fresh", "0000"}, {"v1.2.1", "0047"}, {"master", "0053"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, err := Open(filepath.Join(t.TempDir(), "upgrade.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if _, err := db.Exec("CREATE TABLE schema_migrations(version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)"); err != nil {
+				t.Fatal(err)
+			}
+			files, err := migrationsFS.ReadDir("migrations")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, file := range files {
+				if file.Name()[:4] > tc.last {
+					break
+				}
+				body, err := migrationsFS.ReadFile("migrations/" + file.Name())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := applyMigration(db, file.Name(), string(body)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := Migrate(db, ""); err != nil {
+				t.Fatal(err)
+			}
+			before := countRows(t, db, "PRAGMA schema_version")
+			if err := CleanupAutomationScripts(t.Context(), db); err != nil {
+				t.Fatal(err)
+			}
+			if after := countRows(t, db, "PRAGMA schema_version"); after != before {
+				t.Fatalf("cleanup rebuilt a database with no prior script schema: schema version %d -> %d", before, after)
+			}
+		})
+	}
+}
+
+func TestScriptCleanupDiskFullPreservesIntentAndInventory(t *testing.T) {
+	db := newTestDB(t)
+	ctx := t.Context()
+	// Bound only the temporary database. Make the completion write require
+	// more pages than its limit to get an actual SQLITE_FULL from SQLite.
+	if _, err := db.Exec(`UPDATE automation_script_cleanup SET generation=generation+1,rebuild=0;
+		CREATE TABLE fixture_space(data BLOB);
+		CREATE TRIGGER fixture_cleanup_space BEFORE UPDATE OF completed ON automation_script_cleanup
+		BEGIN INSERT INTO fixture_space VALUES(zeroblob(1048576)); END`); err != nil {
+		t.Fatal(err)
+	}
+	pages := countRows(t, db, "PRAGMA page_count")
+	if _, err := db.Exec(fmt.Sprintf("PRAGMA max_page_count=%d", pages+16)); err != nil {
+		t.Fatal(err)
+	}
+	var code interface{ Code() int }
+	if err := CleanupAutomationScripts(ctx, db); !errors.As(err, &code) || code.Code() != sqlite3.SQLITE_FULL {
+		t.Fatalf("expected SQLITE_FULL in cleanup: %v", err)
+	}
+	if err := Import(db, Snapshot{Version: 1, Hosts: []domain.Host{{ID: 1, Name: "fixture", Type: "vm"}}}); err != nil {
+		t.Errorf("inventory save during cleanup outage: %v", err)
+	}
+	if countRows(t, db, "SELECT count(*) FROM hosts WHERE name='fixture'") != 1 || countRows(t, db, "SELECT count(*) FROM automation_script_cleanup WHERE completed<generation") != 1 {
+		t.Fatal("lost inventory or cleanup intent")
+	}
+	if _, err := db.Exec("DROP TRIGGER fixture_cleanup_space"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CleanupAutomationScripts(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if countRows(t, db, "SELECT count(*) FROM automation_script_cleanup WHERE completed<generation") != 0 {
+		t.Fatal("cleanup still pending after retry")
 	}
 }

@@ -1,10 +1,12 @@
 package job
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"log"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -253,5 +255,30 @@ func TestManualPassResetsActualScheduleAndClearsNextRunWhileRunning(t *testing.T
 	<-done
 	if !statusOf(r, "a").NextRun.IsZero() {
 		t.Fatal("stopped job advertises a future run")
+	}
+}
+
+func TestCleanupBackoffAndLogOncePerOutage(t *testing.T) {
+	var output bytes.Buffer
+	r := New(log.New(&output, "", 0))
+	failure := errors.New("checkpoint blocked by a reader or writer")
+	r.Register(Definition{Name: "private-script-cleanup", Interval: time.Minute, MaxBackoff: 5 * time.Minute, Run: func(context.Context) error { return failure }})
+	for i, minutes := range []int{2, 4, 5, 5, 1, 2} {
+		switch i {
+		case 4:
+			failure = nil
+		case 5:
+			failure = errors.New("database or disk is full")
+		}
+		before := time.Now()
+		r.pass(t.Context(), r.jobs[0])
+		status := r.Statuses()[0]
+		delay := time.Duration(minutes) * time.Minute
+		if status.NextRun.Before(before.Add(delay)) || status.NextRun.After(time.Now().Add(delay)) || (failure == nil) != (status.LastErr == "") {
+			t.Fatalf("pass %d next retry or error: %+v", i, status)
+		}
+	}
+	if strings.Count(output.String(), "\n") != 2 || !strings.Contains(output.String(), "blocked by a reader") || !strings.Contains(output.String(), "database or disk is full") || !strings.Contains(output.String(), "Retrying in 2m") {
+		t.Fatalf("unexpected outage logs: %q", output.String())
 	}
 }

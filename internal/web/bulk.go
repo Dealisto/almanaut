@@ -97,10 +97,6 @@ func (rs resource[T]) bulk(d handlerDeps) http.HandlerFunc {
 			return
 		}
 		d.webhooks.Dispatch(events...)
-		if err := rs.finishScriptCleanup(req.Context(), d.db); err != nil {
-			serverError(w, req, err)
-			return
-		}
 		http.Redirect(w, req, rs.listReturnPath(req), http.StatusSeeOther)
 	}
 }

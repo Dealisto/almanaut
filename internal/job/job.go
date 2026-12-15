@@ -21,11 +21,12 @@ type RunFunc func(ctx context.Context) error
 
 // Definition registers a recurring job with the runner.
 type Definition struct {
-	Name     string        // stable identifier, unique within a runner
-	Title    string        // human-readable label for the admin page
-	Interval time.Duration // delay after a completed pass; <=0 => runs only at startup and on manual trigger
-	Timeout  time.Duration // per-pass bound; <=0 => defaultTimeout
-	Run      RunFunc
+	Name       string        // stable identifier, unique within a runner
+	Title      string        // human-readable label for the admin page
+	Interval   time.Duration // delay after a completed pass; <=0 => runs only at startup and on manual trigger
+	MaxBackoff time.Duration // if greater than Interval, double the delay on consecutive failures up to this cap
+	Timeout    time.Duration // per-pass bound; <=0 => defaultTimeout
+	Run        RunFunc
 }
 
 // Status is an immutable snapshot of a job's live state.
@@ -45,13 +46,14 @@ type job struct {
 	def     Definition
 	trigger chan struct{} // size 1: coalesces manual runs
 
-	mu      sync.Mutex
-	lastRun time.Time
-	nextRun time.Time
-	lastErr string
-	lastDur time.Duration
-	running bool
-	runs    int64
+	mu         sync.Mutex
+	lastRun    time.Time
+	nextRun    time.Time
+	lastErr    string
+	lastDur    time.Duration
+	retryDelay time.Duration
+	running    bool
+	runs       int64
 }
 
 func (j *job) status() Status {
@@ -201,8 +203,19 @@ func (r *Runner) pass(ctx context.Context, j *job) {
 	j.runs++
 	j.lastRun = start
 	j.lastDur = time.Since(start)
-	if j.def.Interval > 0 && ctx.Err() == nil {
-		j.nextRun = time.Now().Add(j.def.Interval)
+	delay := j.def.Interval
+	backoff := delay > 0 && j.def.MaxBackoff > delay
+	firstFailure := j.retryDelay == 0
+	if backoff && err != nil {
+		// Cap before adding to avoid overflowing a duration.
+		prior := max(delay, j.retryDelay)
+		delay = prior + min(prior, j.def.MaxBackoff-prior)
+		j.retryDelay = delay
+	} else {
+		j.retryDelay = 0
+	}
+	if delay > 0 && ctx.Err() == nil {
+		j.nextRun = time.Now().Add(delay)
 	}
 	if err != nil {
 		j.lastErr = err.Error()
@@ -212,6 +225,10 @@ func (r *Runner) pass(ctx context.Context, j *job) {
 	j.mu.Unlock()
 
 	if err != nil {
-		r.log.Printf("job %q: %v", j.def.Name, err)
+		if !backoff {
+			r.log.Printf("job %q: %v", j.def.Name, err)
+		} else if firstFailure {
+			r.log.Printf("job %q: %v. Retrying in %s with backoff up to %s; see Scheduled tasks for current status", j.def.Name, err, delay, j.def.MaxBackoff)
+		}
 	}
 }
