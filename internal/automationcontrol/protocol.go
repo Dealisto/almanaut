@@ -255,9 +255,11 @@ func Decode(data []byte, dst any) error {
 	if _, err := dec.Token(); err != io.EOF {
 		return errors.New("unexpected trailing control data")
 	}
-	if err := json.Unmarshal(data, dst); err != nil {
+	clean := reflect.New(t.Elem())
+	if err := json.Unmarshal(data, clean.Interface()); err != nil {
 		return errors.New("invalid control field value")
 	}
+	reflect.ValueOf(dst).Elem().Set(clean.Elem())
 	return nil
 }
 
@@ -275,16 +277,15 @@ func checkValue(dec *json.Decoder, t reflect.Type) error {
 		if token != json.Delim('{') {
 			return invalid
 		}
-		fields := make(map[string]reflect.Type, t.NumField())
-		required := 0
+		type member struct {
+			typ      reflect.Type
+			optional bool
+		}
+		fields := make(map[string]member, t.NumField())
 		for _, f := range reflect.VisibleFields(t) {
 			key, options, _ := strings.Cut(f.Tag.Get("json"), ",")
-			if key == "" || key == "-" {
-				continue
-			}
-			fields[key] = f.Type
-			if options != "omitempty" {
-				required++
+			if key != "" && key != "-" {
+				fields[key] = member{f.Type, options == "omitempty"}
 			}
 		}
 		for dec.More() {
@@ -297,19 +298,15 @@ func checkValue(dec *json.Decoder, t reflect.Type) error {
 			if !ok {
 				return errors.New("unexpected or duplicate control field")
 			}
-			if err := checkValue(dec, ft); err != nil {
+			if err := checkValue(dec, ft.typ); err != nil {
 				return err
 			}
 			delete(fields, key)
 		}
-		for _, f := range reflect.VisibleFields(t) {
-			key, options, _ := strings.Cut(f.Tag.Get("json"), ",")
-			if _, missing := fields[key]; !missing && key != "" && key != "-" && options != "omitempty" {
-				required--
+		for _, f := range fields {
+			if !f.optional {
+				return errors.New("missing control field")
 			}
-		}
-		if required != 0 {
-			return errors.New("missing control field")
 		}
 		end, err := dec.Token()
 		if err != nil || end != json.Delim('}') {
