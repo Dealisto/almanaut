@@ -17,6 +17,7 @@ import (
 var notInSnapshot = map[string]string{
 	"health_rule_settings": "per-instance health policy; preserved across inventory imports",
 	"backup_runs":          "operational run outcomes; cascade with backup inventory replacement",
+	"automation_runs":      "operational run outcomes; cascade with automation inventory replacement",
 	"schema_migrations":    "migration bookkeeping",
 	"users":                "accounts and credentials are per instance",
 	"sessions":             "credentials",

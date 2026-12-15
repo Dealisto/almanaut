@@ -302,3 +302,33 @@ func TestOpenAPIExternalBackupReports(t *testing.T) {
 		t.Fatal("human reference omits report endpoint")
 	}
 }
+
+func TestOpenAPIAutomationRuns(t *testing.T) {
+	h := newTestServer(t)
+	rec := getJSONResp(t, h, "/api/openapi.json")
+	var doc struct {
+		Paths      map[string]map[string]any
+		Components struct {
+			Schemas map[string]struct {
+				Properties           map[string]any
+				AdditionalProperties *bool
+			}
+		}
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/automations/{id}/runs"
+	if doc.Paths[path]["post"] == nil || doc.Paths[path]["get"] == nil || !strings.Contains(getBody(t, h, "/api/docs"), path) {
+		t.Fatal("run endpoints missing")
+	}
+	s := doc.Components.Schemas["AutomationRunReport"]
+	if len(s.Properties) != 4 || s.AdditionalProperties == nil || *s.AdditionalProperties {
+		t.Fatalf("unexpected report schema %+v", s)
+	}
+	for _, k := range []string{"run_id", "started_at", "completed_at", "status"} {
+		if s.Properties[k] == nil {
+			t.Errorf("missing %s", k)
+		}
+	}
+}
