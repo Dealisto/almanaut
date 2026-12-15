@@ -39,6 +39,8 @@ liveness, certificate probing and discovery — are covered in more depth in
 | `ALMANAUT_NTFY_TOKEN`         | (empty)              | Optional bearer token for a protected ntfy topic (supports the `_FILE` convention) |
 | `ALMANAUT_DISCORD_WEBHOOK_URL` | (empty)             | Discord incoming-webhook URL for expiry alerts; empty disables the channel (supports the `_FILE` convention) |
 | `ALMANAUT_NOTIFY_WITHIN_DAYS` | `30`                 | Days ahead to treat certificates/warranties/renewals as "expiring soon" |
+| `ALMANAUT_AUTOMATION_CONTROL` | `false` | Enable administrator pairing and control of locally allowlisted systemd timers |
+| `ALMANAUT_AUTOMATION_ALERT_INTERVAL` | `1m` | Check opted-in automations for missing reports and failures |
 | `ALMANAUT_NOTIFY_INTERVAL`    | `24h`                | How often the notifier checks (Go duration, e.g. `12h`) |
 | `ALMANAUT_WEBHOOKS_ENABLED`   | `false`              | Master switch for outbound webhooks; disabled leaves delivery off |
 | `ALMANAUT_WEBHOOK_TIMEOUT`    | `10s`                | Per-delivery HTTP timeout for webhook requests (Go duration, e.g. `5s`) |

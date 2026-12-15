@@ -19,3 +19,15 @@ curl --config "$UPLOAD_CONFIG" --fail --silent --show-error --max-time 5 \
 The endpoint accepts up to 64 KiB of UTF-8 text. A successful upload returns 204. Retrying the same capture is safe. An earlier capture or conflicting copy for the same instant returns 409. A disabled, revoked or mismatched credential returns 401. The credential cannot retrieve the copy or access inventory. The administrator's viewer displays escaped text, its capture time in UTC and its SHA-256 digest. Compare these with the host file to determine freshness.
 
 Inventory export, search, history, notifications and webhooks exclude copies. A full database backup includes the copy and its hashed credential. Inventory replacement, deleting the automation or changing its host or documented script path revokes access and removes the stored copy. Almanaut never reads the documented path and has no editor for script code.
+
+## Control a systemd timer
+
+Host control is disabled by default. Enable it with `ALMANAUT_AUTOMATION_CONTROL=true`, then open the systemd automation as an administrator and pair it with the target ID provisioned on its host. Store the one-time polling credential in the configured private token file. Each credential belongs to one automation. Cron and Proxmox jobs support tracking only. [Host setup, supported timers and offline recovery](automation-control-host.md)
+
+The host polls Almanaut and reports its observed state, including the effective schedule, time zone and next and last activation when available. Compare these with the documented inventory. Check the last observation time before making a decision. A queued request can expire while the host is offline. If delivery occurred just before a disconnect, inspect the host before requesting a second run.
+
+Confirm each action on the control page. **Run now** starts the mapped service subject to the host’s overlap and rate limits. **Pause** prevents future activations across reboot. A confirmed pause suppresses missing-report alerts for that automation. **Resume** reactivates the timer. With a persistent calendar timer, systemd can trigger a missed run on reactivation. [systemd.timer](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html)
+
+**Change schedule** accepts an interval in minutes, a daily local time or a set of weekdays and a local time. The host further restricts the permitted actions, schedule forms and bounds. Calendar times follow the host’s time zone and its daylight-saving transitions. Use the observed next activation to check the effect. Each request and outcome is recorded with its administrator in history.
+
+The host keeps its installed schedule during a server outage. Revoking a pairing prevents further authorized polls. It cannot cancel a host action already delivered. A compromised Almanaut instance could spend the permissions configured on the host, falsify its own history, or suppress results. Keep each local allowlist limited to the work the host owner intends to delegate. A full database snapshot contains control grants and pending requests; isolate restores, revoke restored grants and review requests before reconnecting helpers.

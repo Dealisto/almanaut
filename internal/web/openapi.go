@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Dealisto/almanaut/internal/agentapi"
+	"github.com/Dealisto/almanaut/internal/automationcontrol"
 	"github.com/Dealisto/almanaut/internal/domain"
 )
 
@@ -453,6 +454,15 @@ func buildOpenAPIDoc(resources []mountable, version string) *openAPIDoc {
 		}},
 	}
 
+	doc.Components.Schemas["ControlPoll"] = schemaForType(reflect.TypeOf(automationcontrol.Poll{}))
+	doc.Components.Schemas["ControlReply"] = schemaForType(reflect.TypeOf(automationcontrol.Reply{}))
+	doc.Components.SecuritySchemes["controlGrant"] = oaSecurityScheme{Type: "http", Scheme: "bearer", Description: "Dedicated polling credential issued to one systemd automation"}
+	doc.Paths["/api/automation-control/poll"] = &oaPathItem{Post: &oaOperation{
+		Tags: []string{"Automations"}, Summary: "Report observed timer state and acknowledge an action; receive at most one pending request",
+		Security: []map[string][]string{{"controlGrant": {}}}, RequestBody: jsonBody("ControlPoll"),
+		Responses: map[string]oaResponse{"200": jsonResp("Empty object when idle, otherwise one bounded typed action", "ControlReply"),
+			"400": errorResp("Invalid control message"), "401": errorResp("Invalid or revoked control credential"), "404": errorResp("Host control is disabled"), "409": errorResp("Unrecognized or conflicting receipt"), "413": errorResp("Control message exceeds 16 KiB")},
+	}}
 	doc.Components.SecuritySchemes["scriptUpload"] = oaSecurityScheme{Type: "http", Scheme: "bearer", Description: "Write-only credential issued for one automation"}
 	doc.Paths["/api/automations/{id}/script"] = &oaPathItem{Put: &oaOperation{
 		Tags: []string{"Automations"}, Summary: "Replace the private script copy",
@@ -625,6 +635,7 @@ func buildAPIDocs(resources []mountable, version string) apiDocsData {
 			{"GET", "/api/relationships", "List a page of relationships (page, per_page)"},
 			{"GET", "/api/host-types", "List available host type names and labels"},
 			{"GET", "/metrics", "Prometheus metrics"},
+			{"POST", "/api/automation-control/poll", "Poll with a dedicated per-automation host control credential"},
 			{"PUT", "/api/automations/{id}/script", "Upload a bounded private copy with its write-only credential"},
 			{"GET", "/api/openapi.json", "This API's OpenAPI 3 document"},
 		},
