@@ -365,9 +365,9 @@ func (s Systemd) Apply(ctx context.Context, j Job, r ctrl.Request) string {
 	if r.Action == "reschedule" && sameSchedule(*x.Schedule, *r.Schedule) {
 		return "applied"
 	}
-	guarded := r.Action == "reschedule" || r.Action == "resume" && x.Paused && x.marker.Active && x.override != nil
-	if guarded {
-		code := s.applyWithDeadline(ctx, j, r, f, x)
+	staged := r.Action == "reschedule" || r.Action == "resume" && x.Paused && x.marker.Active && x.override != nil
+	if staged {
+		code := s.applyTimerChange(ctx, j, r, f, x)
 		if code != "applied" {
 			return code
 		}
