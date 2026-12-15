@@ -216,6 +216,18 @@ form.stack textarea{min-height:110px;resize:vertical}
 .login-divider::before,.login-divider::after{content:"";flex:1;border-top:1px solid var(--border)}
 
 /* Panels, badges and dashboard. */
+.automation-overview .panel-head h2{display:flex;align-items:center;gap:10px}
+.automation-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:16px;margin:16px 0}
+.automation-inventory th,.automation-inventory td{padding:12px 10px}
+.automation-inventory td{white-space:normal;overflow-wrap:anywhere}
+.automation-inventory td:nth-child(2){min-width:9rem;max-width:15rem}
+.automation-inventory .automation-time{display:block;min-width:7rem}
+.automation-inventory .time-relative{display:block}
+@media(max-width:700px){.automation-inventory table{min-width:50rem}}
+.automation-facts dt{color:var(--muted);font-size:12px}
+.automation-facts dd{margin:4px 0 0}
+.automation-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:16px}
+
 .panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);padding:23px;margin-bottom:24px;min-width:0}
 .panel .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 18px}
 .panel-head h2{margin:0}
@@ -226,6 +238,9 @@ form.stack textarea{min-height:110px;resize:vertical}
 .badge-warn{background:var(--crit-soft);color:var(--danger)}
 .badge-ok{background:var(--ok-soft);color:var(--ok)}
 .badge-warn::before,.badge-ok::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.badge-paused{border-color:var(--border-strong);color:var(--heading)}
+.badge-running{color:var(--accent);background:var(--active-bg);border-color:var(--border-strong)}
+.automation-time .time-relative{color:var(--muted);white-space:nowrap}
 .badge-pending{background:var(--warn-soft);color:var(--warn)}
 .summary-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);margin:0 0 25px}
 .summary-card{padding:21px 23px;position:relative;color:var(--text);min-width:0}
@@ -473,3 +488,10 @@ form.stack .check input{flex:none;width:18px;height:18px;margin:2px 0 0}.check-g
 
 .script-source { max-height: 32rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .script-digest { overflow-wrap: anywhere; }
+
+/* Timer control */
+.control-action-buttons{display:flex;flex-wrap:wrap;gap:8px}
+.control-actions #control-confirmation,.control-documented,.control-technical{margin-top:24px}
+.control-request{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:14px 0;border-bottom:1px solid var(--border)}
+.control-request:last-child{border-bottom:0}.control-request dt{color:var(--muted);font-size:12px}.control-request dd{margin:0;overflow-wrap:anywhere;min-width:0}
+@media(max-width:700px){.control-request{grid-template-columns:repeat(2,minmax(0,1fr))}}

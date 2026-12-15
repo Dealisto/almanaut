@@ -2,9 +2,12 @@ package web
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -16,6 +19,7 @@ import (
 	ctrl "github.com/Dealisto/almanaut/internal/automationcontrol"
 	"github.com/Dealisto/almanaut/internal/domain"
 	"github.com/Dealisto/almanaut/internal/store"
+	"github.com/Dealisto/almanaut/internal/webhook"
 )
 
 const controlPrefix = "almctl_"
@@ -78,21 +82,6 @@ func controlTime(ts int64) string {
 	return time.Unix(ts, 0).UTC().Format("2006-01-02 15:04:05 UTC")
 }
 
-func automationPauseNotice(a domain.Automation) string {
-	var notices []string
-	if a.PausedSince > 0 {
-		notice := "Paused since " + controlTime(a.PausedSince) + " by " + a.PausedBy
-		if a.PauseObservedAt < time.Now().Add(-domain.AutomationObservationFreshness).Unix() {
-			notice += ". Paused, not confirmed since " + controlTime(a.PauseObservedAt) + "."
-		}
-		notices = append(notices, notice)
-	}
-	if p := a.RetainedPause; p.PairingID != 0 {
-		notices = append(notices, "Last confirmed pause on the detached host began "+controlTime(p.Since)+" by "+p.Actor+". Last observed "+controlTime(p.ObservedAt)+".")
-	}
-	return strings.Join(notices, " ")
-}
-
 type controlForm struct {
 	Action, Label, Confirmation, Kind string
 }
@@ -101,20 +90,19 @@ var controlForms = []controlForm{
 	{Action: "pause", Label: "Pause", Confirmation: "Stop future timer activations, including after reboot."},
 	{Action: "resume", Label: "Resume", Confirmation: "Reactivate the timer. A Persistent calendar timer may immediately trigger a missed run."},
 	{Action: "run_now", Label: "Run now", Confirmation: "Start the mapped service once if it is idle."},
-	{Action: "reschedule", Kind: "interval", Label: "Set interval", Confirmation: "Replace the timer schedule with this interval."},
-	{Action: "reschedule", Kind: "daily", Label: "Set daily schedule", Confirmation: "Replace the timer schedule with this daily time."},
-	{Action: "reschedule", Kind: "weekly", Label: "Set weekly schedule", Confirmation: "Replace the timer schedule with these days and time."},
+	{Action: "reschedule", Label: "Change schedule", Confirmation: "Replace the timer schedule with the selected schedule."},
 }
 
 type controlPageData struct {
 	store.ControlSnapshot
-	Title, Credential, RequestID, ObservedAge, PauseNotice string
-	Forms                                                  []controlForm
-	Weekdays                                               map[int]string
-	Offline, ScheduleDrift, EnabledDrift                   bool
+	Title, Credential, RequestID, ObservedAge     string
+	SelectedAction, SyncVersion                   string
+	Forms                                         []controlForm
+	Weekdays                                      map[int]string
+	Offline, ScheduleDrift, EnabledDrift, CanSync bool
 }
 
-func automationControlPage(db *sql.DB) http.HandlerFunc {
+func automationControlPage(db *sql.DB, deps handlerDeps, rs resource[domain.Automation]) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := scriptID(r)
 		if id <= 0 {
@@ -124,7 +112,11 @@ func automationControlPage(db *sql.DB) http.HandlerFunc {
 		var token string
 		if r.Method == http.MethodPost {
 			var err error
-			token, err = changeAutomationControl(r, db, id)
+			if r.PostForm.Get("action") == "sync_documentation" {
+				err = syncControlDocumentation(r, db, deps, rs, id)
+			} else {
+				token, err = changeAutomationControl(r, db, id)
+			}
 			switch {
 			case errors.Is(err, errControlAdmin), errors.Is(err, store.ErrControlAdmin):
 				http.Error(w, "administrator required", http.StatusForbidden)
@@ -160,20 +152,92 @@ func automationControlPage(db *sql.DB) http.HandlerFunc {
 		data := controlPageData{ControlSnapshot: s, Title: "Timer control", Credential: token, RequestID: hex.EncodeToString(nonce[:]),
 			Forms: controlForms, Weekdays: map[int]string{1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday", 6: "Saturday", 7: "Sunday"},
 			Offline: s.LastPoll == 0 || now.Sub(time.Unix(s.LastPoll, 0)) > domain.AutomationObservationFreshness}
+		for _, f := range controlForms {
+			if r.URL.Query().Get("action") == f.Action {
+				data.SelectedAction = f.Action
+			}
+		}
 		if o := s.Observed; o != nil {
-			if o.Paused && !s.NeedsObservation {
-				data.PauseNotice = automationPauseNotice(domain.Automation{PausedSince: o.PausedSince, PausedBy: s.PausedBy, PauseObservedAt: s.ObservedAt})
-			}
+
 			data.ObservedAge = now.Sub(time.Unix(s.ObservedAt, 0)).Round(time.Second).String()
-			documented := strings.TrimSpace(s.Automation.Schedule)
-			data.ScheduleDrift = !strings.EqualFold(documented, strings.TrimSpace(o.Effective))
-			if o.Schedule != nil && strings.EqualFold(documented, o.Schedule.String()) {
-				data.ScheduleDrift = false
+			data.ScheduleDrift = s.ScheduleDiffers()
+			data.EnabledDrift = s.EnablementDiffers()
+			data.CanSync = data.ScheduleDrift && o.Schedule != nil && o.Schedule.Validate() == nil && !s.NeedsObservation && s.ObservedAt > 0 && now.Unix() >= s.ObservedAt && now.Sub(time.Unix(s.ObservedAt, 0)) <= domain.AutomationObservationFreshness
+			if data.CanSync {
+				data.SyncVersion = controlSyncVersion(s.PairingID, s.ObservedAt, s.Automation.Schedule, o)
 			}
-			data.EnabledDrift = s.Automation.Enabled != o.Enabled
 		}
 		render(w, r, "automation_control.html", data)
 	}
+}
+
+// Bind the form to both sides of the comparison, including the pairing and observation.
+func controlSyncVersion(pairing, observedAt int64, documented string, observation *ctrl.Observation) string {
+	b, _ := json.Marshal(struct {
+		Pairing, ObservedAt int64
+		Documented          string
+		Observation         *ctrl.Observation
+	}{pairing, observedAt, documented, observation})
+	return fmt.Sprintf("%x", sha256.Sum256(b))
+}
+
+func syncControlDocumentation(r *http.Request, db *sql.DB, deps handlerDeps, rs resource[domain.Automation], id int64) error {
+	pairing, err := strconv.ParseInt(r.PostForm.Get("pairing_id"), 10, 64)
+	if err != nil || pairing <= 0 || r.PostForm.Get("sync_version") == "" {
+		return store.ErrControlInput
+	}
+	u, ok := userFrom(r.Context())
+	if !ok {
+		return errControlAdmin
+	}
+	var events []webhook.Event
+	err = store.WithTxContext(r.Context(), db, func(tx *sql.Tx) error {
+		var current domain.User
+		var err error
+		if hash, ok := r.Context().Value(sessionTokenCtxKey{}).(string); ok {
+			current, err = store.NewSessionRepo(db).WithTx(tx).UserByToken(hash, nowRFC3339())
+		} else {
+			current, err = store.NewUserRepo(db).WithTx(tx).Get(u.ID)
+		}
+		if errors.Is(err, store.ErrNotFound) {
+			return errControlAdmin
+		}
+		if err != nil {
+			return err
+		}
+		if current.ID != u.ID || current.Role != domain.RoleAdmin {
+			return errControlAdmin
+		}
+		a, err := store.NewAutomationRepo(db).GetTx(tx, id)
+		if err != nil {
+			return err
+		}
+		var actualPairing, observedAt int64
+		var raw string
+		var needs, active bool
+		err = tx.QueryRowContext(r.Context(), `SELECT id,observed_at,observation,needs_observation, EXISTS(SELECT 1 FROM automation_control_requests WHERE grant_id=automation_control_grants.id AND state IN ('queued','dispatched')) FROM automation_control_grants WHERE automation_id=?`, id).Scan(&actualPairing, &observedAt, &raw, &needs, &active)
+		if errors.Is(err, sql.ErrNoRows) {
+			return store.ErrControlConflict
+		}
+		if err != nil {
+			return err
+		}
+		now := time.Now().Unix()
+		var observation ctrl.Observation
+		if actualPairing != pairing || needs || active || observedAt <= 0 || observedAt > now || now-observedAt > 300 || ctrl.Decode([]byte(raw), &observation) != nil || observation.Validate() != nil || observation.Schedule == nil || controlSyncVersion(actualPairing, observedAt, a.Schedule, &observation) != r.PostForm.Get("sync_version") {
+			return store.ErrControlConflict
+		}
+		old := a
+		a.Schedule = observation.Schedule.String()
+		if err := store.NewAutomationRepo(db).UpdateTx(tx, a); err != nil {
+			return err
+		}
+		return rs.recordUpdateTx(tx, deps, old, a, current.Username, &events)
+	})
+	if err == nil {
+		deps.webhooks.Dispatch(events...)
+	}
+	return err
 }
 
 var errControlAdmin = errors.New("administrator required")

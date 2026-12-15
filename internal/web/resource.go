@@ -94,8 +94,10 @@ type resource[T validatable] struct {
 	elevation    func(T, entityCatalog) (*elevationSection, error) // optional; only Rack
 	probe        func(T) *probeSection                             // optional; only certificates
 	agent        func(T, entityCatalog) *agentSection              // optional; only host
-	newItem      T                                                 // zero value with form defaults
-	decorateList func(context.Context, *sql.Tx, []T, []int64) error
+	automation   func(context.Context, *sql.DB, int64) (*automationSummary, error)
+	newItem      T        // zero value with form defaults
+	statuses     []string // available browser list status filters
+	listPageRows func(context.Context, *sql.Tx, store.InventoryQuery, store.InventoryFilter, int, int) ([]T, int, error)
 	listTmpl     string                         // "hosts.html"
 	formTmpl     string                         // "host_form.html"
 	loadExtras   func() (map[string]any, error) // fallible form lookups, preferred when set
@@ -633,6 +635,14 @@ func (rs resource[T]) show(d handlerDeps) http.HandlerFunc {
 			notFoundOrServerError(w, req, rs.sing, err)
 			return
 		}
+		var automation *automationSummary
+		if rs.automation != nil {
+			automation, err = rs.automation(req.Context(), d.db, id)
+			if err != nil {
+				notFoundOrServerError(w, req, rs.sing, err)
+				return
+			}
+		}
 		var ipam *ipamSection
 		if rs.ipam != nil {
 			ipam = rs.ipam(item)
@@ -680,7 +690,7 @@ func (rs resource[T]) show(d handlerDeps) http.HandlerFunc {
 		renderDetailExtra(w, req, d.db, d.cat, d.tags, d.rels, d.journal, d.changelog, rs.sing, id,
 			rs.heading+": "+rs.label(item), rs.notes(item),
 			fmt.Sprintf("%s/%d/edit", rs.basePath(), id), rs.basePath(), rs.fields(item),
-			detailExtras{ipam: ipam, children: children, elevation: elevation, probe: probe, agent: agent, customFields: cfValues, attachments: attViews})
+			detailExtras{automation: automation, ipam: ipam, children: children, elevation: elevation, probe: probe, agent: agent, customFields: cfValues, attachments: attViews})
 	}
 }
 

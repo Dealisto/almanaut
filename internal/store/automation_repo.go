@@ -30,10 +30,14 @@ const automationFields = `name, description, host_id, scheduler_kind, schedule, 
 	script_path, notes, expected_interval_minutes, alerts_enabled`
 const selectAutomation = "SELECT id, " + automationFields + ", monitoring_since, resumed_at FROM automations"
 
+func automationScanColumns(a *domain.Automation) []any {
+	return []any{&a.ID, &a.Name, &a.Description, &a.HostID, &a.SchedulerKind, &a.Schedule,
+		&a.Enabled, &a.ScriptPath, &a.Notes, &a.ExpectedIntervalMinutes, &a.AlertsEnabled, &a.MonitoringSince, &a.ResumedAt}
+}
+
 func scanAutomation(s scanner) (domain.Automation, error) {
 	var a domain.Automation
-	err := s.Scan(&a.ID, &a.Name, &a.Description, &a.HostID, &a.SchedulerKind, &a.Schedule,
-		&a.Enabled, &a.ScriptPath, &a.Notes, &a.ExpectedIntervalMinutes, &a.AlertsEnabled, &a.MonitoringSince, &a.ResumedAt)
+	err := s.Scan(automationScanColumns(&a)...)
 	return a, notFound(err)
 }
 

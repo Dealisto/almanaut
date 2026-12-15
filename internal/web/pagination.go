@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/http"
@@ -126,28 +127,27 @@ func (rs resource[T]) listPage(req *http.Request, d handlerDeps, p pagination, c
 			result.Controls.TagSuggestionsLimited = true
 		}
 	}
-	ids, total, err := store.InventoryIDs(req.Context(), tx, spec, store.InventoryFilter{Query: ctrl.Query, Tag: ctrl.Tag, Field: ctrl.FilterField, Value: ctrl.FilterValue, Sort: ctrl.Sort, Desc: ctrl.Dir == "desc"}, p.PerPage, p.offset())
+	loadPage := rs.inventoryItems
+	if controls && rs.listPageRows != nil {
+		loadPage = rs.listPageRows
+		result.Controls.Statuses = rs.statuses
+		result.Controls.Status = strings.TrimSpace(q.Get("status"))
+	}
+	filter := store.InventoryFilter{Query: ctrl.Query, Tag: ctrl.Tag, Field: ctrl.FilterField, Value: ctrl.FilterValue, Sort: ctrl.Sort, Desc: ctrl.Dir == "desc", Status: result.Controls.Status}
+	items, total, err := loadPage(req.Context(), tx, spec, filter, p.PerPage, p.offset())
 	if err != nil {
 		return result, err
 	}
-	for _, id := range ids {
-		if err := req.Context().Err(); err != nil {
-			return result, err
+	result.Items = items
+	if !controls {
+		ids := make([]int64, len(items))
+		for i, item := range items {
+			ids[i] = rs.id(item)
 		}
-		item, err := rs.repo.GetTx(tx, id)
+		result.Values, err = cf.ValuesForEntities(rs.sing, ids)
 		if err != nil {
 			return result, err
 		}
-		result.Items = append(result.Items, item)
-	}
-	if controls && rs.decorateList != nil {
-		if err := rs.decorateList(req.Context(), tx, result.Items, ids); err != nil {
-			return result, err
-		}
-	}
-	result.Values, err = cf.ValuesForEntities(rs.sing, ids)
-	if err != nil {
-		return result, err
 	}
 	if err := tx.Commit(); err != nil {
 		return result, err
@@ -155,6 +155,25 @@ func (rs resource[T]) listPage(req *http.Request, d handlerDeps, p pagination, c
 	p.finish(req, total)
 	result.Controls.Pagination = p
 	return result, nil
+}
+
+func (rs resource[T]) inventoryItems(ctx context.Context, tx *sql.Tx, spec store.InventoryQuery, filter store.InventoryFilter, limit, offset int) ([]T, int, error) {
+	ids, total, err := store.InventoryIDs(ctx, tx, spec, filter, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	items := make([]T, 0, len(ids))
+	for _, id := range ids {
+		if err := ctx.Err(); err != nil {
+			return nil, 0, err
+		}
+		item, err := rs.repo.GetTx(tx, id)
+		if err != nil {
+			return nil, 0, err
+		}
+		items = append(items, item)
+	}
+	return items, total, nil
 }
 
 func searchPage(req *http.Request, db *sql.DB, cat entityCatalog, p pagination) ([]searchEntry, pagination, error) {

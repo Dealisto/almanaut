@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log"
 	"net/http/httptest"
@@ -11,12 +12,14 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/Dealisto/almanaut/internal/discovery"
 	"github.com/Dealisto/almanaut/internal/domain"
 	"github.com/Dealisto/almanaut/internal/snmp"
 	"github.com/Dealisto/almanaut/internal/store"
 	"github.com/Dealisto/almanaut/internal/web"
+	"golang.org/x/crypto/bcrypt"
 )
 
 func main() {
@@ -40,13 +43,16 @@ func run() error {
 	// Exercise attribute escaping in every entity whose name permits free text.
 	name := `Browser "quoted" & <script>window.injected = true</script>`
 	if err := store.Import(db, store.Snapshot{
-		Version:       1,
-		Hosts:         []domain.Host{{ID: 1, Name: name, Type: "physical", RackID: 1, RackPosition: 1, UHeight: 2}},
-		Services:      []domain.Service{{ID: 1, Name: name, Kind: "native"}},
-		Networks:      []domain.Network{{ID: 1, Name: name, CIDR: "192.0.2.0/24"}},
-		Domains:       []domain.Domain{{ID: 1, FQDN: "browser.example.test"}},
-		Certificates:  []domain.Certificate{{ID: 1, Subject: name, ExpiresOn: "2099-01-01"}},
-		Automations:   []domain.Automation{{ID: 1, Name: name, SchedulerKind: "cron", Enabled: true}},
+		Version:      1,
+		Hosts:        []domain.Host{{ID: 1, Name: name, Type: "physical", RackID: 1, RackPosition: 1, UHeight: 2}},
+		Services:     []domain.Service{{ID: 1, Name: name, Kind: "native"}},
+		Networks:     []domain.Network{{ID: 1, Name: name, CIDR: "192.0.2.0/24"}},
+		Domains:      []domain.Domain{{ID: 1, FQDN: "browser.example.test"}},
+		Certificates: []domain.Certificate{{ID: 1, Subject: name, ExpiresOn: "2099-01-01"}},
+		Automations: []domain.Automation{
+			{ID: 1, Name: name, SchedulerKind: "cron", Enabled: true},
+			{ID: 2, Name: "Archive check", SchedulerKind: "cron", Enabled: true, ExpectedIntervalMinutes: 15},
+		},
 		Backups:       []domain.Backup{{ID: 1, Source: name}},
 		Hardware:      []domain.Hardware{{ID: 1, Name: name, RackID: 1, RackPosition: 1, UHeight: 2}},
 		Subscriptions: []domain.Subscription{{ID: 1, Name: name}},
@@ -62,16 +68,46 @@ func run() error {
 	}); err != nil {
 		return err
 	}
+	now := time.Now().UTC()
+	if err := store.WithTx(db, func(tx *sql.Tx) error {
+		runs := store.NewBackupRunRepo(db)
+		for _, report := range []domain.BackupRun{
+			{AutomationID: 1, RunID: "latest", Status: "failed", CompletedAt: now.Add(-time.Hour).Format(time.RFC3339)},
+			{AutomationID: 2, RunID: "latest", Status: "running", StartedAt: now.Add(-2 * time.Hour).Format(time.RFC3339)},
+		} {
+			if _, _, err := runs.RecordAutomationTx(tx, report, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
 	// Populate a cached observation without opening a network socket. Long
 	// unbroken and wide strings exercise mobile wrapping and HTML escaping.
 	snmpManager := snmp.NewManager(db, "browser", browserSNMPScanner{}, "browser-fixture")
 	if _, err := snmpManager.Scan(context.Background()); err != nil {
 		return err
 	}
-	// Authentication is disabled only in this test helper; httptest binds a
-	// random loopback port and the database belongs to the runner's temp dir.
+	// A separate instance exercises real session, role and CSRF enforcement for
+	// automation controls. The runner supplies a one-time fixture password.
+	password := os.Getenv("ALMANAUT_BROWSER_PASSWORD")
+	if password != "" {
+		// This instance seeds its automation inventory through the public API.
+		if _, err := db.Exec("DELETE FROM automations"); err != nil {
+			return err
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
+		if err != nil {
+			return err
+		}
+		now := time.Now().UTC().Format(time.RFC3339)
+		if _, err = store.NewUserRepo(db).Create(domain.User{Username: "operator", Role: domain.RoleAdmin, PasswordHash: string(hash), CreatedAt: now, UpdatedAt: now}); err != nil {
+			return err
+		}
+	}
 	srv := httptest.NewServer(web.New(web.Config{
-		DB: db, Hosts: store.NewHostRepo(db), Services: store.NewServiceRepo(db),
+		DB: db, AuthEnabled: password != "", AutomationControl: password != "", Hosts: store.NewHostRepo(db), Services: store.NewServiceRepo(db),
 		Networks: store.NewNetworkRepo(db), Domains: store.NewDomainRepo(db),
 		Certificates: store.NewCertificateRepo(db), Backups: store.NewBackupRepo(db),
 		Hardware: store.NewHardwareRepo(db), Subscriptions: store.NewSubscriptionRepo(db),

@@ -1,5 +1,7 @@
 // Dependency-free browser regression runner. See docs/testing.md.
 import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {checkAutomations} from "./automation-review.mjs";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
 import {mkdtemp, readFile, rm} from "node:fs/promises";
@@ -14,8 +16,8 @@ const temporary = await mkdtemp(join(tmpdir(), "almanaut-browser-"));
 const children = [];
 let proxy, client, cleanupPromise;
 
-function child(command, args) {
-  const process = spawn(command, args, {cwd: root, stdio: ["ignore", "pipe", "pipe"]});
+function child(command, args, env = globalThis.process.env) {
+  const process = spawn(command, args, {cwd: root, env, stdio: ["ignore", "pipe", "pipe"]});
   children.push(process);
   // Keep startup errors available even when they precede the caller's wait.
   process.finished = new Promise((resolve) => {
@@ -982,6 +984,14 @@ try {
   await navigate("/backups/1/runs");
   results.push({name: "backup run page displays the recorded result", passed:
     await evaluate(`document.querySelector('main').textContent.includes('Browser outcome') && document.querySelector('main').textContent.includes('success')`)});
+  const password = randomUUID();
+  const authDir = await mkdtemp(join(temporary, "automations-"));
+  const authServer = child(binary, [authDir], {...process.env, ALMANAUT_BROWSER_PASSWORD: password});
+  const authOrigin = await ready(authServer, authServer.stdout, /^(http:\/\/127\.0\.0\.1:\d+)\s/m);
+  await checkAutomations({evaluate, viewport, password, results, async navigate(path) {
+    await client.send("Page.navigate", {url: authOrigin + path}, sessionId);
+    await waitForPage(path);
+  }});
   assert(Array.isArray(results) && results.length > 0, "Browser returned no assertions");
   for (const result of results) {
     console.log(`${result.passed ? "PASS" : "FAIL"} ${result.name}${!result.passed && result.details ? `: ${result.details}` : ""}`);

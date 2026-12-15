@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/Dealisto/almanaut/internal/domain"
 	"github.com/Dealisto/almanaut/internal/store"
@@ -37,27 +36,21 @@ func automationResource(automations *store.AutomationRepo, hosts *store.HostRepo
 				{"Expected interval (minutes)", strconv.FormatInt(a.ExpectedIntervalMinutes, 10)}, {"Alerts", yesNo(a.AlertsEnabled)},
 			}
 		},
+		automation: func(ctx context.Context, db *sql.DB, id int64) (*automationSummary, error) {
+			return loadAutomationSummary(ctx, db, id, controlEnabled)
+		},
 		children: func(a domain.Automation, cat entityCatalog) (*childrenSection, error) {
-			items := []childRef{{Label: "Reported runs and job health", Path: cat.path("automation", a.ID) + "/runs"}}
-			if a.HostID != nil {
-				host, err := hosts.Get(*a.HostID)
-				if err == nil {
-					items = append(items, childRef{Label: "Host: " + host.Name, Path: cat.path("host", host.ID)})
-				} else if !errors.Is(err, store.ErrNotFound) {
-					return nil, err
-				}
+			if a.HostID == nil {
+				return nil, nil
 			}
-			section := &childrenSection{Title: "Job details", Items: items}
-			if controlEnabled {
-				if err := automations.LoadPause(&a); err != nil {
-					return nil, err
-				}
-				section.PauseNotice = automationPauseNotice(a)
+			host, err := hosts.Get(*a.HostID)
+			if errors.Is(err, store.ErrNotFound) {
+				return nil, nil
 			}
-			if controlEnabled && (a.SchedulerKind == "systemd" || a.RetainedPause.PairingID != 0) {
-				section.ControlPath = cat.path("automation", a.ID) + "/control"
+			if err != nil {
+				return nil, err
 			}
-			return section, nil
+			return &childrenSection{Title: "Host", Items: []childRef{{Label: "Host: " + host.Name, Path: cat.path("host", host.ID)}}}, nil
 		},
 		loadExtras: func() (map[string]any, error) {
 			list, err := hosts.List()
@@ -66,21 +59,9 @@ func automationResource(automations *store.AutomationRepo, hosts *store.HostRepo
 			}
 			return map[string]any{"Hosts": list, "Kinds": domain.SchedulerKinds, "MaxInterval": domain.MaxAutomationIntervalMinutes}, nil
 		},
-		decorateList: func(ctx context.Context, tx *sql.Tx, items []domain.Automation, ids []int64) error {
-			latest, err := store.AutomationPageRuns(ctx, tx, ids)
-			if err != nil {
-				return err
-			}
-			if controlEnabled {
-				if err := store.AutomationPagePauses(ctx, tx, ids, items); err != nil {
-					return err
-				}
-			}
-			now := time.Now()
-			for i, a := range items {
-				items[i].RunState, _ = domain.AutomationRunHealth(a, latest[a.ID], now)
-			}
-			return nil
+		statuses: []string{"failed", "late", "paused", "running", "never", "success"},
+		listPageRows: func(ctx context.Context, tx *sql.Tx, spec store.InventoryQuery, filter store.InventoryFilter, limit, offset int) ([]domain.Automation, int, error) {
+			return store.AutomationListPage(ctx, tx, spec, filter, controlEnabled, limit, offset)
 		},
 		newItem:  domain.Automation{Enabled: true, SchedulerKind: "systemd"},
 		listTmpl: "automations.html", formTmpl: "automation_form.html",

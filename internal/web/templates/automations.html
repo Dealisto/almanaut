@@ -12,17 +12,18 @@
 {{template "pagination" .Controls.Pagination}}
 {{if .Items}}
 {{template "bulkactions" .Controls}}
-<div class="table-wrap">
+<div class="table-wrap automation-inventory">
 <table>
-  <thead><tr><th scope="col" class="bulk-col"><span class="sr-only">Selection</span>{{if canWrite}}<input type="checkbox" class="js-only" data-select-all aria-label="Select all rows on this page">{{end}}</th><th scope="col">Name</th><th scope="col">Scheduler</th><th scope="col">Schedule</th><th scope="col">Enabled</th><th scope="col">Run status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+  <thead><tr><th scope="col" class="bulk-col"><span class="sr-only">Selection</span>{{if canWrite}}<input type="checkbox" class="js-only" data-select-all aria-label="Select all rows on this page">{{end}}</th><th scope="col">Name</th><th scope="col">Run status</th><th scope="col">Last run</th><th scope="col">Scheduler</th><th scope="col">Schedule</th><th scope="col">Enabled</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
   <tbody>
   {{range .Items}}
     <tr><td class="bulk-col">{{if canWrite}}<input type="checkbox" name="ids" value="{{.ID}}" form="bulkform" aria-label="Select {{.Name}}">{{end}}</td>
-      <td><a href="{{listRecordURL $.Controls.BasePath .ID}}">{{.Name}}</a>{{with automationPauseNotice .}}<div><strong>{{.}}</strong></div>{{end}}{{with .Description}}<div class="muted">{{.}}</div>{{end}}</td>
+      <td><a href="{{listRecordURL $.Controls.BasePath .ID}}">{{.Name}}</a>{{with .Description}}<div class="muted">{{.}}</div>{{end}}</td>
+      <td><a href="/automations/{{.ID}}/runs">{{template "automation-status" .RunState}}</a></td>
+      <td>{{if .LastRunAt}}{{template "automation-time" .LastRunAt}}{{else}}No report yet{{end}}</td>
       <td>{{.SchedulerKind}}</td>
       <td>{{.Schedule}}</td>
-      <td>{{if .Enabled}}Yes{{else}}No{{end}}</td>
-      <td><a href="/automations/{{.ID}}/runs">{{.RunState}}</a></td>
+      <td>{{if .PausedSince}}{{if ne .RunState "paused"}}{{template "automation-status" "paused"}}{{end}}{{template "automation-pause" .}}{{else if .Enabled}}Yes{{else}}No{{end}}{{template "automation-retained-pause" .RetainedPause}}</td>
       <td>
         {{if canWrite}}
         <details class="row-menu"><summary>Actions</summary>
@@ -41,7 +42,15 @@
 </table>
 </div>
 {{else}}
-<div class="table-wrap"><div class="empty">{{if gt .Controls.Pagination.Total 0}}{{template "listpageempty" .Controls.Pagination}}{{else if .Controls.Active}}{{icon "search"}}<strong>No matching records.</strong><p>Try a different search or clear your filters.</p><a class="btn" href="{{.Controls.BasePath}}">Clear filters</a>{{else}}{{icon "box"}}<strong>No automations yet.</strong><p>Add your first record to start documenting your inventory.</p>{{if canWrite}}<a class="btn" href="{{listFormURL .Controls.BasePath (printf "%s/new" .Controls.BasePath)}}">Add a record</a>{{end}}{{end}}</div></div>
+<div class="table-wrap"><div class="empty">
+  {{if gt .Controls.Pagination.Total 0}}{{template "listpageempty" .Controls.Pagination}}
+  {{else if .Controls.Active}}{{icon "search"}}<strong>No matching records.</strong><p>Try a different search or clear your filters.</p><a class="btn" href="{{.Controls.BasePath}}">Clear filters</a>
+  {{else}}
+    {{icon "box"}}<strong>No automations yet</strong>
+    <p>Automations track scheduled jobs on your hosts and show when each job last ran. Follow the <a href="/api/docs#automation-reporting">reporting guide</a> to see which jobs succeeded, failed or missed a run.</p>
+    {{if canWrite}}<a class="btn" href="{{listFormURL .Controls.BasePath (printf "%s/new" .Controls.BasePath)}}">Add an automation</a>{{end}}
+  {{end}}
+</div></div>
 {{end}}
 {{template "pagination" .Controls.Pagination}}
 {{end}}

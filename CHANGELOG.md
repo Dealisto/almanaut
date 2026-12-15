@@ -11,8 +11,8 @@ details are listed there.
 ## [Unreleased]
 
 ### Added
-- Allow administrators to request a schedule change, pause, resume or immediate run for a locally allowlisted systemd timer. Show observed state and audit each request and outcome.
-- Track scheduled automations, run outcomes and reporting deadlines. Administrators can enable private script copies with a separate write-only upload credential.
+- Allow administrators to request a schedule change, pause, resume or immediate run for a locally allowlisted systemd timer. Show observed state, synchronize the documented schedule, and audit each request and outcome.
+- Track scheduled automations, prioritize failed and late jobs in Needs attention, and filter the inventory by status. Administrators can enable private script copies with a separate write-only upload credential.
 - Add a centralized discovery deviations page using persisted successful source
   observations, source failures, filters and fresh confirmation before updates.
 - Add transactional CSV preview with patch/replace modes, expiring per-user
@@ -43,6 +43,9 @@ details are listed there.
   format, so retain a pre-upgrade database backup for rollback.
 
 ### Fixed
+- Preserve the original timer mapping across reboots and restored storage. Verify the first deadline before changing a systemd schedule.
+- Give resumed jobs a new reporting interval, notify on stale pause observations, and require an administrator to acknowledge a protected detach and clear retained evidence.
+- Add offline clock recovery for the host helper, retain conflicting receipts locally, and recheck the issuing administrator before each request delivery.
 - Preserve caller-exported variables in jobs launched by the automation reporting wrapper.
 - Deliver each automation failure episode once per destination across start reports, notification outages and run-history pruning.
 - Remove retired private script data from the live database and WAL, including inventory cascades. Resume interrupted cleanup and rebuild pre-upgrade database pages.

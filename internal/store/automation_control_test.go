@@ -299,3 +299,23 @@ func TestControlPauseMarkerClockSkewAndActor(t *testing.T) {
 		})
 	}
 }
+
+func TestControlSnapshotDrift(t *testing.T) {
+	s := ControlSnapshot{Automation: domain.Automation{Schedule: "Daily at 03:00", Enabled: true}}
+	if s.ScheduleDiffers() || s.EnablementDiffers() {
+		t.Fatal("missing observation cannot differ")
+	}
+	s.Observed = &ctrl.Observation{Enabled: true, Effective: "*-*-* 03:00:00", Schedule: &ctrl.Schedule{Kind: "daily", Hour: 3}}
+	if s.ScheduleDiffers() || s.EnablementDiffers() {
+		t.Fatal("equivalent typed schedule differs")
+	}
+	s.Automation.Schedule = "other"
+	s.Automation.Enabled = false
+	if !s.ScheduleDiffers() || !s.EnablementDiffers() {
+		t.Fatal("different values not detected")
+	}
+	s.Automation.Schedule = s.Observed.Effective
+	if s.ScheduleDiffers() {
+		t.Fatal("matching raw schedule differs")
+	}
+}
