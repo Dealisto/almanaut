@@ -22,6 +22,7 @@ type Automation struct {
 
 	PausedSince int64  `yaml:"-" json:"-"`
 	PausedBy    string `yaml:"-" json:"-"`
+	LastRunAt   string `yaml:"-" json:"-"`
 	RunState    string `yaml:"-" json:"-"` // derived for inventory lists
 
 	// MonitoringSince is the start of the current monitoring policy in UTC.

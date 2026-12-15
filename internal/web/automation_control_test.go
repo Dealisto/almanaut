@@ -207,8 +207,11 @@ func TestAutomationControlBrowserAndPoll(t *testing.T) {
 			t.Fatalf("missing %q on control page", want)
 		}
 	}
-	if s := get(reader, "/automations").Body.String(); !strings.Contains(s, "Paused since "+controlTime(stamp)+" by operator") {
-		t.Fatal("missing prominent confirmed pause")
+	list := get(reader, "/automations").Body.String()
+	for _, want := range []string{`class="badge badge-paused">Paused</span>`, "Paused since <time", `datetime="` + time.Unix(stamp, 0).UTC().Format(time.RFC3339) + `"`, "by operator"} {
+		if !strings.Contains(list, want) {
+			t.Fatalf("confirmed pause missing %q on inventory list", want)
+		}
 	}
 	history := get(admin, "/history").Body.String()
 	for _, want := range []string{"applied", reqID, "operator", "queued", "dispatched"} {

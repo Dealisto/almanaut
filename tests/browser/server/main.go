@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/Dealisto/almanaut/internal/discovery"
 	"github.com/Dealisto/almanaut/internal/domain"
@@ -40,13 +42,16 @@ func run() error {
 	// Exercise attribute escaping in every entity whose name permits free text.
 	name := `Browser "quoted" & <script>window.injected = true</script>`
 	if err := store.Import(db, store.Snapshot{
-		Version:       1,
-		Hosts:         []domain.Host{{ID: 1, Name: name, Type: "physical", RackID: 1, RackPosition: 1, UHeight: 2}},
-		Services:      []domain.Service{{ID: 1, Name: name, Kind: "native"}},
-		Networks:      []domain.Network{{ID: 1, Name: name, CIDR: "192.0.2.0/24"}},
-		Domains:       []domain.Domain{{ID: 1, FQDN: "browser.example.test"}},
-		Certificates:  []domain.Certificate{{ID: 1, Subject: name, ExpiresOn: "2099-01-01"}},
-		Automations:   []domain.Automation{{ID: 1, Name: name, SchedulerKind: "cron", Enabled: true}},
+		Version:      1,
+		Hosts:        []domain.Host{{ID: 1, Name: name, Type: "physical", RackID: 1, RackPosition: 1, UHeight: 2}},
+		Services:     []domain.Service{{ID: 1, Name: name, Kind: "native"}},
+		Networks:     []domain.Network{{ID: 1, Name: name, CIDR: "192.0.2.0/24"}},
+		Domains:      []domain.Domain{{ID: 1, FQDN: "browser.example.test"}},
+		Certificates: []domain.Certificate{{ID: 1, Subject: name, ExpiresOn: "2099-01-01"}},
+		Automations: []domain.Automation{
+			{ID: 1, Name: name, SchedulerKind: "cron", Enabled: true},
+			{ID: 2, Name: "Archive check", SchedulerKind: "cron", Enabled: true, ExpectedIntervalMinutes: 15},
+		},
 		Backups:       []domain.Backup{{ID: 1, Source: name}},
 		Hardware:      []domain.Hardware{{ID: 1, Name: name, RackID: 1, RackPosition: 1, UHeight: 2}},
 		Subscriptions: []domain.Subscription{{ID: 1, Name: name}},
@@ -59,6 +64,21 @@ func run() error {
 		Reservations:  []domain.Reservation{{ID: 1, Name: name, NetworkID: 1, StartIP: "192.0.2.10", EndIP: "192.0.2.10"}},
 		NICs:          []domain.NIC{{ID: 1, Name: name, HostID: 1, Kind: "onboard"}},
 		Ports:         []domain.Port{{ID: 1, Name: name, OwnerType: "host", OwnerID: 1, NICID: 1}},
+	}); err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	if err := store.WithTx(db, func(tx *sql.Tx) error {
+		runs := store.NewBackupRunRepo(db)
+		for _, report := range []domain.BackupRun{
+			{AutomationID: 1, RunID: "latest", Status: "failed", CompletedAt: now.Add(-time.Hour).Format(time.RFC3339)},
+			{AutomationID: 2, RunID: "latest", Status: "running", StartedAt: now.Add(-2 * time.Hour).Format(time.RFC3339)},
+		} {
+			if _, _, err := runs.RecordAutomationTx(tx, report, now); err != nil {
+				return err
+			}
+		}
+		return nil
 	}); err != nil {
 		return err
 	}

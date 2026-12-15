@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/Dealisto/almanaut/internal/domain"
 	"github.com/Dealisto/almanaut/internal/store"
@@ -60,21 +59,9 @@ func automationResource(automations *store.AutomationRepo, hosts *store.HostRepo
 			}
 			return map[string]any{"Hosts": list, "Kinds": domain.SchedulerKinds, "MaxInterval": domain.MaxAutomationIntervalMinutes}, nil
 		},
-		decorateList: func(ctx context.Context, tx *sql.Tx, items []domain.Automation, ids []int64) error {
-			latest, err := store.AutomationPageRuns(ctx, tx, ids)
-			if err != nil {
-				return err
-			}
-			if controlEnabled {
-				if err := store.AutomationPagePauses(ctx, tx, ids, items); err != nil {
-					return err
-				}
-			}
-			now := time.Now()
-			for i, a := range items {
-				items[i].RunState, _ = domain.AutomationRunHealth(a, latest[a.ID], now)
-			}
-			return nil
+		statuses: []string{"failed", "late", "paused", "running", "never", "success"},
+		listPageRows: func(ctx context.Context, tx *sql.Tx, spec store.InventoryQuery, filter store.InventoryFilter, limit, offset int) ([]domain.Automation, int, error) {
+			return store.AutomationListPage(ctx, tx, spec, filter, controlEnabled, limit, offset)
 		},
 		newItem:  domain.Automation{Enabled: true, SchedulerKind: "systemd"},
 		listTmpl: "automations.html", formTmpl: "automation_form.html",

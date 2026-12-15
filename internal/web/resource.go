@@ -95,7 +95,8 @@ type resource[T validatable] struct {
 	probe        func(T) *probeSection                             // optional; only certificates
 	agent        func(T, entityCatalog) *agentSection              // optional; only host
 	newItem      T                                                 // zero value with form defaults
-	decorateList func(context.Context, *sql.Tx, []T, []int64) error
+	statuses     []string                                          // available browser list status filters
+	listPageRows func(context.Context, *sql.Tx, store.InventoryQuery, store.InventoryFilter, int, int) ([]T, int, error)
 	listTmpl     string                         // "hosts.html"
 	formTmpl     string                         // "host_form.html"
 	loadExtras   func() (map[string]any, error) // fallible form lookups, preferred when set

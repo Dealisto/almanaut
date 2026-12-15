@@ -25,8 +25,8 @@ type InventoryQuery struct {
 }
 type InventoryField struct{ Label, Expression string }
 type InventoryFilter struct {
-	Query, Tag, Field, Value, Sort string
-	Desc                           bool
+	Query, Tag, Field, Value, Sort, Status string
+	Desc                                   bool
 }
 type InventoryHit struct {
 	Type  string
@@ -180,24 +180,7 @@ func (s InventoryQuery) where(f InventoryFilter) (string, []any) {
 // InventoryIDs selects only the requested page; count and selection share the
 // caller's read-only transaction, so concurrent writes cannot split the result.
 func InventoryIDs(ctx context.Context, tx *sql.Tx, spec InventoryQuery, filter InventoryFilter, limit, offset int) ([]int64, int, error) {
-	if limit < 1 || limit > 100 || offset < 0 {
-		return nil, 0, fmt.Errorf("invalid inventory page")
-	}
-	where, args := spec.where(filter)
-	from := " FROM " + spec.Table + " e WHERE " + where
-	var total int
-	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*)"+from, args...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	order := spec.Order
-	if filter.Sort != "" {
-		direction := " ASC"
-		if filter.Desc {
-			direction = " DESC"
-		}
-		order = textExpression(spec.field(filter.Sort)) + " COLLATE almanaut_value" + direction + ", " + order
-	}
-	rows, err := tx.QueryContext(ctx, "SELECT e.id"+from+" ORDER BY "+order+", e.id LIMIT ? OFFSET ?", append(args, limit, offset)...)
+	rows, total, err := inventoryPageRows(ctx, tx, spec, filter, "e.id", nil, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -211,6 +194,33 @@ func InventoryIDs(ctx context.Context, tx *sql.Tx, spec InventoryQuery, filter I
 		ids = append(ids, id)
 	}
 	return ids, total, rows.Err()
+}
+
+// inventoryPageRows counts and pages a catalog projection in one snapshot.
+func inventoryPageRows(ctx context.Context, tx *sql.Tx, spec InventoryQuery, filter InventoryFilter, columns string, tableArgs []any, limit, offset int) (*sql.Rows, int, error) {
+	if limit < 1 || limit > 100 || offset < 0 {
+		return nil, 0, fmt.Errorf("invalid inventory page")
+	}
+	where, whereArgs := spec.where(filter)
+	args := append(tableArgs, whereArgs...)
+	from := " FROM " + spec.Table + " e WHERE " + where
+	var total int
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*)"+from, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	order := spec.Order
+	if filter.Sort != "" {
+		direction := " ASC"
+		if filter.Desc {
+			direction = " DESC"
+		}
+		order = textExpression(spec.field(filter.Sort)) + " COLLATE almanaut_value" + direction + ", " + order
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT "+columns+from+" ORDER BY "+order+", e.id LIMIT ? OFFSET ?", append(args, limit, offset)...)
+	if err != nil {
+		return nil, 0, err
+	}
+	return rows, total, nil
 }
 
 // SearchInventory performs one bounded UNION query across catalog resources.

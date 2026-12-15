@@ -23,6 +23,9 @@ func inventoryListReturnPath(base, raw string) string {
 			retained.Set(key, query.Get(key))
 		}
 	}
+	if base == "/automations" && query.Has("status") {
+		retained.Set("status", query.Get("status"))
+	}
 	if len(retained) == 0 {
 		return base
 	}
