@@ -9,7 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
+
 	"syscall"
 	"time"
 
@@ -34,6 +34,7 @@ type record struct {
 }
 
 type ledger struct {
+	Epoch     string   `json:"epoch,omitempty"`
 	Version   int      `json:"version"`
 	HighWater int64    `json:"high_water"`
 	LastStart int64    `json:"last_start"`
@@ -52,13 +53,14 @@ func (l *ledger) lookup(id string) *record {
 }
 
 func (l *ledger) validate() error {
-	if l.Version != 1 || l.HighWater < 0 || l.LastStart < 0 || l.LastStart > l.HighWater || len(l.Records) > maxRecords {
+	if l.Epoch != "" && !ctrl.ValidID(l.Epoch) || l.Version != 1 || l.HighWater < 0 || l.LastStart < 0 || l.LastStart > l.HighWater || len(l.Records) > maxRecords {
 		return errors.New("invalid helper ledger")
 	}
 	seen := make(map[string]bool, len(l.Records))
 	hasUncertain := false
 	for _, r := range l.Records {
-		if (ctrl.Receipt{ID: r.ID, Code: r.Code}).Validate() != nil || r.At <= 0 || r.At > l.HighWater || seen[r.ID] ||
+		epoch, _, _ := ctrl.SplitRequestID(r.ID)
+		if (ctrl.Receipt{ID: r.ID, Code: r.Code}).Validate() != nil || r.At <= 0 || (epoch == l.Epoch && r.At > l.HighWater) || seen[r.ID] ||
 			len(r.Binding) != 64 || len(r.Digest) != 64 {
 			return errors.New("invalid helper claim")
 		}
@@ -95,7 +97,8 @@ func (l *ledger) makeRoom(now int64) error {
 	}
 	if now >= l.HighWater {
 		for i, r := range l.Records {
-			if r.Code != "uncertain" && r.ID != l.Pending && now-r.At > int64(replayWindow/time.Second) {
+			epoch, _, _ := ctrl.SplitRequestID(r.ID)
+			if r.Code != "uncertain" && r.ID != l.Pending && (epoch != l.Epoch || now-r.At > int64(replayWindow/time.Second)) {
 				l.Records = slices.Delete(l.Records, i, i+1)
 				return nil
 			}
@@ -141,28 +144,6 @@ func replaceFile(path string, b []byte) error {
 		return err
 	}
 	return syncDir(filepath.Dir(path))
-}
-
-// Store one small clock checkpoint for all idle jobs. A large ledger is only
-// rewritten for a delivery, its acknowledgment or an explicit restoration.
-func (t fileTrust) checkpoint(path string, now int64) (int64, error) {
-	if now <= 0 {
-		return 0, errors.New("invalid host clock")
-	}
-	data, err := t.read(path, 32)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return 0, err
-	}
-	if err == nil {
-		previous, err := strconv.ParseInt(string(data), 10, 64)
-		if err != nil || previous <= 0 {
-			return 0, errors.New("invalid host clock checkpoint")
-		}
-		if previous >= now {
-			return previous, nil
-		}
-	}
-	return now, replaceFile(path, []byte(strconv.FormatInt(now, 10)))
 }
 
 func binding(origin string, j Job, token string) string {

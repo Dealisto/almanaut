@@ -51,6 +51,18 @@ A `schedule_too_soon` receipt means the host could not verify a safe first deadl
 
 The reported schedule comes from the manager's `TimersCalendar` and `TimersMonotonic` properties. The helper reads the timer's enabled state, pause marker, service activity, next deadline and last activation. Zero timestamps indicate that the manager has no value. The system time zone comes from `/etc/localtime` pointing into `/usr/share/zoneinfo`, or UTC when localtime is absent. Calendar times follow the manager's local-zone rules across daylight-saving transitions. For instance, a daily 02:30 job in America/New_York skips the nonexistent spring-forward time. Inspect the next occurrence locally with `systemd-analyze calendar '*-*-* 02:30:00'`. [Timer properties](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html)
 
+## Recover after correcting the host clock
+
+If the host clock jumps forward and is then corrected, ordinary polling keeps the highest recorded time and refuses new mutations. First verify the host's time and time synchronization. Install a compatible server and helper. As root, stop polling and establish a fresh request namespace for this helper:
+
+```sh
+systemctl stop almanaut-control.service
+almanaut-control -recover-clock
+systemctl start almanaut-control.service
+```
+
+The middle command runs offline under the helper's exclusive state lock. It atomically persists the corrected time and a random epoch for all local targets. Preserve the clock file, ledgers, timer baselines and pause markers. The next poll announces this epoch. A new administrator request can run after the full local cooldown from recovery. Requests queued before the first new poll retain their original IDs and cannot execute in the new epoch. Request identities and receipts in a recovered epoch use its 32 hexadecimal digits, a dot and the original request ID. Repeating recovery creates another new namespace. Past receipts and uncertain-operation holds survive. Reconcile an uncertain timer with the offline restoration procedure separately.
+
 ## Inspect and restore offline
 
 Stop the polling service first. Keep the token, local mapping, units, marker, ledger and state directory in place. Inspect the timer and service before clearing an uncertain request. Check the payload's own records if a run may have started.

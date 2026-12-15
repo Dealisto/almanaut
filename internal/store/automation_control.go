@@ -25,10 +25,10 @@ type ControlChange struct {
 }
 
 func ChangeControlTx(ctx context.Context, tx *sql.Tx, c ControlChange, now time.Time) error {
-	var name, kind, target string
+	var name, kind, target, epoch string
 	var pairing int64
-	err := tx.QueryRowContext(ctx, `SELECT a.name,a.scheduler_kind,coalesce(g.id,0),coalesce(g.target,'')
-		FROM automations a LEFT JOIN automation_control_grants g ON g.automation_id=a.id WHERE a.id=?`, c.AutomationID).Scan(&name, &kind, &pairing, &target)
+	err := tx.QueryRowContext(ctx, `SELECT a.name,a.scheduler_kind,coalesce(g.id,0),coalesce(g.target,''),coalesce(g.clock_epoch,'')
+		FROM automations a LEFT JOIN automation_control_grants g ON g.automation_id=a.id WHERE a.id=?`, c.AutomationID).Scan(&name, &kind, &pairing, &target, &epoch)
 	if err != nil {
 		return notFound(err)
 	}
@@ -84,7 +84,7 @@ func ChangeControlTx(ctx context.Context, tx *sql.Tx, c ControlChange, now time.
 		return ErrControlConflict
 	}
 	req := ctrl.Request{ID: c.RequestID, Target: target, Action: c.Action, Schedule: c.Schedule, IssuedAt: now.Unix(), ExpiresAt: now.Add(ctrl.MaxLifetime).Unix()}
-	if req.Validate(now) != nil {
+	if !ctrl.ValidID(req.ID) || req.Validate(now) != nil {
 		return ErrControlInput
 	}
 	schedule := ""
@@ -111,8 +111,8 @@ func ChangeControlTx(ctx context.Context, tx *sql.Tx, c ControlChange, now time.
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO automation_control_requests(id,grant_id,automation_id,label,actor,action,schedule,issued_at,expires_at,updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`, req.ID, pairing, c.AutomationID, name, c.Actor, req.Action, schedule, req.IssuedAt, req.ExpiresAt, now.Unix())
+	res, err := tx.ExecContext(ctx, `INSERT INTO automation_control_requests(id,grant_id,automation_id,label,actor,action,schedule,issued_at,expires_at,updated_at,clock_epoch)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`, req.ID, pairing, c.AutomationID, name, c.Actor, req.Action, schedule, req.IssuedAt, req.ExpiresAt, now.Unix(), epoch)
 	if err != nil {
 		return err
 	}
@@ -170,7 +170,7 @@ func AcceptControlPoll(ctx context.Context, db *sql.DB, hash string, p ctrl.Poll
 				return err
 			}
 		}
-		if _, err = tx.ExecContext(ctx, "UPDATE automation_control_grants SET last_poll=? WHERE id=?", now.Unix(), grant); err != nil {
+		if _, err = tx.ExecContext(ctx, "UPDATE automation_control_grants SET last_poll=?,clock_epoch=? WHERE id=?", now.Unix(), p.Epoch, grant); err != nil {
 			return err
 		}
 		if observe && p.Observed != nil {
@@ -197,9 +197,9 @@ func AcceptControlPoll(ctx context.Context, db *sql.DB, hash string, p ctrl.Poll
 			}
 		}
 		req := ctrl.Request{Target: target}
-		var schedule string
-		err = tx.QueryRowContext(ctx, `SELECT id,action,schedule,issued_at,expires_at FROM automation_control_requests
-			WHERE grant_id=? AND state IN ('queued','dispatched')`, grant).Scan(&req.ID, &req.Action, &schedule, &req.IssuedAt, &req.ExpiresAt)
+		var schedule, requestEpoch string
+		err = tx.QueryRowContext(ctx, `SELECT id,action,schedule,issued_at,expires_at,clock_epoch FROM automation_control_requests
+			WHERE grant_id=? AND state IN ('queued','dispatched')`, grant).Scan(&req.ID, &req.Action, &schedule, &req.IssuedAt, &req.ExpiresAt, &requestEpoch)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -218,6 +218,9 @@ func AcceptControlPoll(ctx context.Context, db *sql.DB, hash string, p ctrl.Poll
 		_, err = tx.ExecContext(ctx, `UPDATE automation_control_requests SET state='dispatched',updated_at=?,delivered=1,
 			previous_pause_since=coalesce((SELECT json_extract(nullif(observation,''),'$.paused_since')
 				FROM automation_control_grants WHERE id=?),0) WHERE id=? AND delivered=0`, now.Unix(), grant, req.ID)
+		if requestEpoch != "" {
+			req.ID = requestEpoch + "." + req.ID
+		}
 		reply.Request = &req
 		return err
 	})
@@ -228,12 +231,13 @@ func AcceptControlPoll(ctx context.Context, db *sql.DB, hash string, p ctrl.Poll
 }
 
 func recordControlReceipt(ctx context.Context, tx *sql.Tx, grant int64, r ctrl.Receipt, hasObservation bool, now time.Time) (bool, error) {
+	epoch, local, _ := ctrl.SplitRequestID(r.ID)
 	var state, action string
 	var superseded, awaitingObservation bool
 	err := tx.QueryRowContext(ctx, `SELECT state,action,EXISTS(SELECT 1 FROM automation_control_requests newer
 		WHERE newer.grant_id=q.grant_id AND newer.rowid>q.rowid AND newer.delivered=1),
 		(SELECT needs_observation OR observed_at=0 FROM automation_control_grants WHERE id=q.grant_id)
-		FROM automation_control_requests q WHERE grant_id=? AND id=? AND delivered=1`, grant, r.ID).Scan(&state, &action, &superseded, &awaitingObservation)
+		FROM automation_control_requests q WHERE grant_id=? AND id=? AND clock_epoch=? AND delivered=1`, grant, local, epoch).Scan(&state, &action, &superseded, &awaitingObservation)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, ErrControlConflict
 	}
@@ -253,7 +257,7 @@ func recordControlReceipt(ctx context.Context, tx *sql.Tx, grant int64, r ctrl.R
 			return false, err
 		}
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE automation_control_requests SET state=?,updated_at=? WHERE id=?`, r.Code, now.Unix(), r.ID)
+	_, err = tx.ExecContext(ctx, `UPDATE automation_control_requests SET state=?,updated_at=? WHERE id=?`, r.Code, now.Unix(), local)
 	return !superseded, err
 }
 

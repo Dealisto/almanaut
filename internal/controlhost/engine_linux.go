@@ -28,7 +28,7 @@ type helper struct {
 	backend              Backend
 	client               *http.Client
 	now                  func() time.Time
-	clockFloor           int64 // Set before starting a pass and read by all target polls.
+	clock                clockState // Set before starting a pass and read by all target polls.
 }
 
 type pairing struct {
@@ -80,8 +80,17 @@ func (h *helper) path(target string) string {
 func (h *helper) consume(ctx context.Context, p pairing, l *ledger, r ctrl.Request) error {
 	h.mutation.Lock()
 	defer h.mutation.Unlock()
-	if !ctrl.ValidID(r.ID) {
+	epoch, _, validID := ctrl.SplitRequestID(r.ID)
+	if !validID {
 		return errors.New("invalid delivered request ID")
+	}
+	if l.Epoch != h.clock.Epoch {
+		if h.clock.Epoch == "" {
+			return errors.New("missing recovery clock for an existing target")
+		}
+		// Retain claims, acknowledgments, and any uncertain action. The new
+		// namespace has its own floor and starts with a full local cooldown.
+		l.Epoch, l.HighWater, l.LastStart = h.clock.Epoch, h.clock.HighWater, h.clock.RecoveredAt
 	}
 	path := h.path(p.job.Target)
 	sum, err := digest(r)
@@ -111,12 +120,14 @@ func (h *helper) consume(ctx context.Context, p pairing, l *ledger, r ctrl.Reque
 	if at <= 0 {
 		return errors.New("invalid host clock")
 	}
-	l.HighWater = max(l.HighWater, h.clockFloor)
+	l.HighWater = max(l.HighWater, h.clock.HighWater)
 	if err := l.makeRoom(at); err != nil {
 		return err
 	}
 	code := fresh.job.check(r, now)
 	switch {
+	case epoch != h.clock.Epoch:
+		code = "denied"
 	case code != "":
 	case at < l.HighWater || l.Hold:
 		code = "denied"
@@ -178,7 +189,7 @@ func (h *helper) consume(ctx context.Context, p pairing, l *ledger, r ctrl.Reque
 // Each successful poll acknowledges exactly the receipt sent in that exchange.
 // A transport error, revocation or malformed reply leaves it on disk for retry.
 func (h *helper) exchange(ctx context.Context, p pairing, l *ledger) (ctrl.Reply, error) {
-	msg := ctrl.Poll{Observed: h.observe(ctx, p.job)}
+	msg := ctrl.Poll{Epoch: h.clock.Epoch, Observed: h.observe(ctx, p.job)}
 	if rec := l.lookup(l.Pending); rec != nil && rec.Binding == p.key {
 		msg.Receipt = &ctrl.Receipt{ID: rec.ID, Code: rec.Code}
 	}
@@ -230,7 +241,7 @@ func (h *helper) pass(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	h.clockFloor, err = h.files.checkpoint(filepath.Join(h.stateDir, "clock"), h.now().Unix())
+	h.clock, err = h.files.checkpoint(filepath.Join(h.stateDir, "clock"), h.now().Unix())
 	if err != nil {
 		return err
 	}
@@ -277,7 +288,7 @@ func (h *helper) restore(ctx context.Context, target string) error {
 	return nil
 }
 
-func Run(ctx context.Context, configPath string, once bool, restoreTarget string, backend Backend) error {
+func Run(ctx context.Context, configPath string, once bool, recoverClock bool, restoreTarget string, backend Backend) error {
 	if os.Geteuid() != 0 {
 		return errors.New("root is required for host control")
 	}
@@ -292,6 +303,9 @@ func Run(ctx context.Context, configPath string, once bool, restoreTarget string
 	}
 	defer lock.Close()
 	defer h.client.CloseIdleConnections()
+	if recoverClock {
+		return h.recoverClock()
+	}
 	if restoreTarget != "" {
 		return h.restore(ctx, restoreTarget)
 	}

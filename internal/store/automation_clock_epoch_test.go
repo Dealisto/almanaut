@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -37,5 +38,11 @@ func TestRecoveryEpochIsFrozenAtQueueTime(t *testing.T) {
 	fresh, err := f.poll(recovered)
 	if err != nil || fresh.Request == nil || fresh.Request.ID != epoch+"."+request.RequestID {
 		t.Fatal("fresh request did not acquire the observed epoch", err)
+	}
+	if _, err := f.poll(ctrl.Poll{Epoch: epoch, Receipt: &ctrl.Receipt{ID: fresh.Request.ID, Code: "applied"}}); err != nil {
+		t.Fatal("qualified receipt", err)
+	}
+	if _, err := f.poll(ctrl.Poll{Epoch: epoch, Receipt: &ctrl.Receipt{ID: request.RequestID, Code: "applied"}}); !errors.Is(err, ErrControlConflict) {
+		t.Fatal("unqualified receipt crossed an epoch", err)
 	}
 }

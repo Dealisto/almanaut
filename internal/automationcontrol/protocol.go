@@ -35,6 +35,14 @@ func ValidID(id string) bool {
 	return err == nil
 }
 
+// SplitRequestID separates the recovery namespace from the original form ID.
+func SplitRequestID(id string) (epoch, local string, ok bool) {
+	if prefix, suffix, found := strings.Cut(id, "."); found {
+		return prefix, suffix, ValidID(prefix) && ValidID(suffix)
+	}
+	return "", id, ValidID(id)
+}
+
 type Schedule struct {
 	Kind     string `json:"kind"`
 	Minutes  int    `json:"minutes,omitempty"`
@@ -153,7 +161,7 @@ type Request struct {
 }
 
 func (r Request) Validate(now time.Time) error {
-	if !ValidID(r.ID) || !ValidTarget(r.Target) {
+	if _, _, ok := SplitRequestID(r.ID); !ok || !ValidTarget(r.Target) {
 		return errors.New("invalid request identity")
 	}
 	// Check absolute bounds before subtraction, including at signed integer extremes.
@@ -208,7 +216,7 @@ type Receipt struct {
 }
 
 func (r Receipt) Validate() error {
-	if !ValidID(r.ID) {
+	if _, _, ok := SplitRequestID(r.ID); !ok {
 		return errors.New("invalid receipt ID")
 	}
 	switch r.Code {
@@ -220,11 +228,15 @@ func (r Receipt) Validate() error {
 }
 
 type Poll struct {
+	Epoch    string       `json:"epoch,omitempty"`
 	Observed *Observation `json:"observed,omitempty"`
 	Receipt  *Receipt     `json:"receipt,omitempty"`
 }
 
 func (p Poll) Validate() error {
+	if p.Epoch != "" && !ValidID(p.Epoch) {
+		return errors.New("invalid recovery epoch")
+	}
 	if p.Receipt != nil {
 		if err := p.Receipt.Validate(); err != nil {
 			return err

@@ -692,7 +692,10 @@ func controlSchema(t reflect.Type) *oaSchema {
 		}
 	}
 	switch t {
+	case reflect.TypeOf(automationcontrol.Poll{}):
+		s.Properties.vals["epoch"].Description = "Optional 32-digit lowercase hexadecimal epoch established by local offline clock recovery."
 	case reflect.TypeOf(automationcontrol.Request{}):
+		s.Properties.vals["id"].Description = "Opaque request ID, optionally prefixed by the recovery epoch and a dot."
 		s.Properties.vals["action"].Enum = []string{"pause", "resume", "run_now", "reschedule"}
 		s.Properties.vals["schedule"].Description = "Required for reschedule. Omit for other actions."
 	case reflect.TypeOf(automationcontrol.Receipt{}):

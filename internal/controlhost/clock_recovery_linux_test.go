@@ -20,20 +20,16 @@ func TestClockRecoveryAfterCorrectingHostTime(t *testing.T) {
 	if err := f.h.pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if f.h.clockFloor <= correct.Unix() {
+	if f.h.clock.HighWater <= correct.Unix() {
 		t.Fatal("automatic rollback must retain the high-water mark")
 	}
-	recovery, ok := any(f.h).(interface{ recoverClock() error })
-	if !ok {
-		t.Fatal("offline clock recovery unavailable after correcting host time")
-	}
-	if err := recovery.recoverClock(); err != nil {
+	if err := f.h.recoverClock(); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.h.pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if f.h.clockFloor != correct.Unix() || len(f.units.applied) != 0 {
+	if f.h.clock.HighWater != correct.Unix() || len(f.units.applied) != 0 {
 		t.Fatal("recovery did not establish the corrected clock without a host action")
 	}
 }
