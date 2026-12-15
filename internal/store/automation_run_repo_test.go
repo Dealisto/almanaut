@@ -233,9 +233,20 @@ func TestAutomationFailureUpgradePreservesUnresolvedReceipts(t *testing.T) {
 		name, destination string
 		pending           int
 	}{{"a", "first", 0}, {"b", "second", 1}, {"c", "new", 1}} {
-		backlog, err := PendingAutomationFailures(t.Context(), db, channel.name, channel.destination, now)
-		if err != nil || len(backlog) != channel.pending || len(backlog) > 0 && backlog[0].Remaining != 1 {
+		backlog, err := AutomationFailureCandidates(t.Context(), db, channel.name, channel.destination, now)
+		if err != nil || len(backlog) != channel.pending || len(backlog) > 0 && backlog[0].AutomationID != 1 {
 			t.Fatalf("channel %s: backlog %v, error %v", channel.name, backlog, err)
+		}
+		err = WithTx(db, func(tx *sql.Tx) error {
+			key := AutomationAlertKey{AutomationID: 1, Channel: channel.name}
+			attempt, err := ReserveAutomationFailureTx(t.Context(), tx, key, channel.destination, now)
+			if err == nil && attempt.Missed != int64(channel.pending) {
+				t.Errorf("channel %s reserved %d episodes, want %d", channel.name, attempt.Missed, channel.pending)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
 }

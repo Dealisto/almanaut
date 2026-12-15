@@ -268,9 +268,9 @@ func TestAutomationAlertRevalidatesAfterNetworkIO(t *testing.T) {
 			}))
 			checkAutomationPass(t, f.notifier(first, second))
 			if change == "recovered" {
-				// Recovery ends an episode but each destination still receives it.
-				if len(later.sent) != 1 || !strings.Contains(later.sent[0].Body, "failed") {
-					t.Fatalf("lost episode: %v", later.sent)
+				// This destination first registers after the other send and recovery.
+				if len(later.sent) != 0 {
+					t.Fatalf("first registration replayed a recovered episode: %v", later.sent)
 				}
 			} else if change == "renamed" {
 				if len(later.sent) != 1 || !strings.Contains(later.sent[0].Body, "new name") {
@@ -346,8 +346,8 @@ func TestAutomationFailureEpisodesAcrossStartsAndOutage(t *testing.T) {
 	for range 3 {
 		checkAutomationPass(t, f.notifier(first, second))
 	}
-	if len(healthy.sent) != 2 || len(recovered.sent) != 2 {
-		t.Errorf("distinct failure episodes after restart and pruning: got %d and %d, want two each", len(healthy.sent), len(recovered.sent))
+	if len(healthy.sent) != 2 || len(recovered.sent) != 1 || !strings.Contains(recovered.sent[0].Body, "2 failure episodes") {
+		t.Errorf("after restart and pruning: healthy sends %d, recovered destination %v", len(healthy.sent), recovered.sent)
 	}
 }
 
@@ -401,9 +401,151 @@ func TestAutomationFailureStaysOpenAfterPruning(t *testing.T) {
 		f.report(t, fmt.Sprintf("start-%d", i), "running", f.now)
 	}
 	f.now = f.now.Add(time.Second)
+	// The first observation sees only start reports in the retained window.
+	checkAutomationPass(t, n)
+	if len(sender.sent) != 1 {
+		t.Fatalf("pruned open episode produced %d alerts", len(sender.sent))
+	}
 	f.report(t, "next", "failed", f.now)
 	checkAutomationPass(t, n)
 	if len(sender.sent) != 1 {
 		t.Fatalf("open episode produced %d alerts", len(sender.sent))
+	}
+}
+
+func TestAutomationFailureBaselineAndRestoredDestination(t *testing.T) {
+	f := newAutomationFixture(t)
+	known, rotated, active := &fakeSender{}, &fakeSender{}, &fakeSender{}
+	original := NewAutomationChannel("ntfy", "first", known)
+	// Register at zero before any failure or notification attempt.
+	checkAutomationPass(t, f.notifier(original))
+	step := func(id string, status string) {
+		f.now = f.now.Add(time.Second)
+		f.report(t, id, status, f.now)
+	}
+	for i := range 40 {
+		step(fmt.Sprintf("failure-%d", i), "failed")
+		step(fmt.Sprintf("recovery-%d", i), "success")
+	}
+	second := NewAutomationChannel("ntfy", "second", rotated)
+	checkAutomationPass(t, f.notifier(second))
+	if len(rotated.sent) != 0 {
+		t.Errorf("first seen after recovery: sent %d historical alerts", len(rotated.sent))
+	}
+	step("open", "failed")
+	step("next-start", "running")
+	checkAutomationPass(t, f.notifier(NewAutomationChannel("ntfy", "third", active)))
+	if len(active.sent) != 1 || !strings.Contains(active.sent[0].Body, "failed") {
+		t.Errorf("first seen during active episode: got %d alerts", len(active.sent))
+	}
+	step("closed", "success")
+	checkAutomationPass(t, f.notifier(original))
+	checkAutomationPass(t, f.notifier(original))
+	if len(known.sent) != 1 || !strings.Contains(known.sent[0].Body, "41 failure episodes") {
+		t.Errorf("restored original destination: sent %d, want one summary of 41", len(known.sent))
+	}
+	checkAutomationPass(t, f.notifier(second))
+	if len(rotated.sent) != 1 || !strings.Contains(rotated.sent[0].Body, "1 failure episode") {
+		t.Errorf("restored second destination: sent %d, want only one intervening episode", len(rotated.sent))
+	}
+}
+
+func TestAutomationFailureAcknowledgesOnlyReservedEpisodes(t *testing.T) {
+	f := newAutomationFixture(t)
+	var bodies []string
+	var attempts int
+	channel := NewAutomationChannel("ntfy", "fixture", senderFunc(func(_ context.Context, msg Notification) error {
+		bodies = append(bodies, msg.Body)
+		attempts++
+		f.now = f.now.Add(time.Second)
+		f.report(t, fmt.Sprintf("success-%d", attempts), "success", f.now)
+		f.now = f.now.Add(time.Second)
+		f.report(t, fmt.Sprintf("failed-%d", attempts), "failed", f.now)
+		if attempts == 1 {
+			return errors.New("offline")
+		}
+		return nil
+	}))
+	f.report(t, "first", "failed", f.now)
+	if err := f.notifier(channel).Run(t.Context()); err == nil {
+		t.Fatal("missing delivery error")
+	}
+	checkAutomationPass(t, f.notifier(channel))
+	final := &fakeSender{}
+	channel.sender = final
+	checkAutomationPass(t, f.notifier(channel))
+	checkAutomationPass(t, f.notifier(channel))
+	if len(bodies) != 2 || !strings.Contains(bodies[1], "2 failure episodes") || len(final.sent) != 1 || !strings.Contains(final.sent[0].Body, "1 failure episode") {
+		t.Fatalf("retry and concurrent arrivals: %v, later %v", bodies, final.sent)
+	}
+}
+
+func TestAutomationFailureExpiredAcknowledgementAfterRetry(t *testing.T) {
+	f := newAutomationFixture(t)
+	f.report(t, "first", "failed", f.now)
+	later := &fakeSender{}
+	channel := NewAutomationChannel("ntfy", "fixture", later)
+	slow := channel
+	slow.sender = senderFunc(func(context.Context, Notification) error {
+		f.now = f.now.Add(time.Minute)
+		f.report(t, "recovery", "success", f.now)
+		f.now = f.now.Add(time.Second)
+		f.report(t, "second", "failed", f.now)
+		retry := channel
+		retry.sender = senderFunc(func(_ context.Context, msg Notification) error {
+			if !strings.Contains(msg.Body, "2 failure episodes") {
+				t.Fatalf("reclaimed lease: %q", msg.Body)
+			}
+			return errors.New("offline")
+		})
+		if err := f.notifier(retry).Run(t.Context()); err == nil {
+			t.Fatal("missing retry failure")
+		}
+		return nil // the original acknowledgement arrives after the new attempt
+	})
+	checkAutomationPass(t, f.notifier(slow))
+	checkAutomationPass(t, f.notifier(channel))
+	checkAutomationPass(t, f.notifier(channel))
+	if len(later.sent) != 1 || !strings.Contains(later.sent[0].Body, "2 failure episodes") {
+		t.Fatalf("stale acknowledgement advanced the new attempt: %v", later.sent)
+	}
+}
+
+func TestAutomationFailureSummaryPerAutomation(t *testing.T) {
+	f := newAutomationFixture(t)
+	firstID := f.id
+	secondID, err := store.NewAutomationRepo(f.db).Create(domain.Automation{
+		Name: "second fixture", SchedulerKind: "cron", Enabled: true, AlertsEnabled: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec("UPDATE automations SET monitoring_since=? WHERE id=?", f.now.Format(time.RFC3339), secondID); err != nil {
+		t.Fatal(err)
+	}
+	sender := &fakeSender{}
+	n := f.notifier(NewAutomationChannel("ntfy", "fixture", sender))
+	checkAutomationPass(t, n)
+	for i, id := range []int64{firstID, secondID} {
+		f.id = id
+		for episode := range i + 2 {
+			f.now = f.now.Add(time.Second)
+			f.report(t, fmt.Sprintf("failed-%d", episode), "failed", f.now)
+			f.now = f.now.Add(time.Second)
+			f.report(t, fmt.Sprintf("ok-%d", episode), "success", f.now)
+		}
+	}
+	checkAutomationPass(t, n)
+	checkAutomationPass(t, n)
+	if len(sender.sent) != 2 || sender.sent[0].Body == sender.sent[1].Body {
+		t.Fatalf("want a distinct summary per automation, got %v", sender.sent)
+	}
+	for _, msg := range sender.sent {
+		switch {
+		case strings.Contains(msg.Body, "(index refresh)") && strings.Contains(msg.Body, "2 failure episodes"):
+		case strings.Contains(msg.Body, "(second fixture)") && strings.Contains(msg.Body, "3 failure episodes"):
+		default:
+			t.Fatalf("wrong summary: %q", msg.Body)
+		}
 	}
 }
