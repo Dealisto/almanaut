@@ -32,13 +32,14 @@ type oaSchema struct {
 	Description               string
 	Required                  []string
 	Enum                      []string
+	OneOf                     []*oaSchema
 	Closed                    bool
 	Minimum, Maximum, Default *int
 }
 
 func (s *oaSchema) isEmpty() bool {
 	return s.Ref == "" && s.Type == "" && s.Format == "" && !s.Nullable &&
-		s.Items == nil && s.Properties == nil && s.AdditionalProperties == nil && s.Description == "" && len(s.Required) == 0 && len(s.Enum) == 0 && !s.Closed && s.Minimum == nil && s.Maximum == nil && s.Default == nil
+		s.Items == nil && s.Properties == nil && s.AdditionalProperties == nil && s.Description == "" && len(s.Required) == 0 && len(s.Enum) == 0 && len(s.OneOf) == 0 && !s.Closed && s.Minimum == nil && s.Maximum == nil && s.Default == nil
 }
 
 func (s *oaSchema) MarshalJSON() ([]byte, error) {
@@ -66,6 +67,9 @@ func (s *oaSchema) MarshalJSON() ([]byte, error) {
 	}
 	if len(s.Enum) > 0 {
 		m["enum"] = s.Enum
+	}
+	if len(s.OneOf) != 0 {
+		m["oneOf"] = s.OneOf
 	}
 	if s.Closed {
 		m["additionalProperties"] = false
@@ -454,14 +458,14 @@ func buildOpenAPIDoc(resources []mountable, version string) *openAPIDoc {
 		}},
 	}
 
-	doc.Components.Schemas["ControlPoll"] = schemaForType(reflect.TypeOf(automationcontrol.Poll{}))
-	doc.Components.Schemas["ControlReply"] = schemaForType(reflect.TypeOf(automationcontrol.Reply{}))
+	doc.Components.Schemas["ControlPoll"] = controlSchema(reflect.TypeOf(automationcontrol.Poll{}))
+	doc.Components.Schemas["ControlReply"] = controlSchema(reflect.TypeOf(automationcontrol.Reply{}))
 	doc.Components.SecuritySchemes["controlGrant"] = oaSecurityScheme{Type: "http", Scheme: "bearer", Description: "Dedicated polling credential issued to one systemd automation"}
 	doc.Paths["/api/automation-control/poll"] = &oaPathItem{Post: &oaOperation{
 		Tags: []string{"Automations"}, Summary: "Report observed timer state and acknowledge an action; receive at most one pending request",
 		Security: []map[string][]string{{"controlGrant": {}}}, RequestBody: jsonBody("ControlPoll"),
 		Responses: map[string]oaResponse{"200": jsonResp("Empty object when idle, otherwise one bounded typed action", "ControlReply"),
-			"400": errorResp("Invalid control message"), "401": errorResp("Invalid or revoked control credential"), "404": errorResp("Host control is disabled"), "409": errorResp("Unrecognized or conflicting receipt"), "413": errorResp("Control message exceeds 16 KiB")},
+			"400": errorResp("Invalid control message"), "401": errorResp("Invalid or revoked control credential"), "404": errorResp("Host control is disabled"), "409": errorResp("Unrecognized or conflicting receipt"), "413": errorResp("Control message exceeds 16 KiB"), "415": errorResp("Expected application/json")},
 	}}
 	doc.Components.SecuritySchemes["scriptUpload"] = oaSecurityScheme{Type: "http", Scheme: "bearer", Description: "Write-only credential issued for one automation"}
 	doc.Paths["/api/automations/{id}/script"] = &oaPathItem{Put: &oaOperation{
@@ -665,6 +669,56 @@ func buildAPIDocs(resources []mountable, version string) apiDocsData {
 	data.Schemas = append(data.Schemas, apiDocSchema{Name: "AutomationRunReport", Fields: schemaFields(automationRunReportSchema())})
 
 	return data
+}
+
+// Control messages distinguish an omitted field from null and reject extra fields.
+func controlSchema(t reflect.Type) *oaSchema {
+	if t.Kind() == reflect.Pointer {
+		return controlSchema(t.Elem())
+	}
+	if t == reflect.TypeOf(automationcontrol.Schedule{}) {
+		return controlScheduleSchema()
+	}
+	if t.Kind() != reflect.Struct {
+		return schemaForType(t)
+	}
+	s := &oaSchema{Type: "object", Closed: true, Properties: newProps()}
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		name, _ := jsonFieldName(f)
+		s.Properties.set(name, controlSchema(f.Type))
+		if !strings.Contains(f.Tag.Get("json"), ",omitempty") {
+			s.Required = append(s.Required, name)
+		}
+	}
+	switch t {
+	case reflect.TypeOf(automationcontrol.Request{}):
+		s.Properties.vals["action"].Enum = []string{"pause", "resume", "run_now", "reschedule"}
+		s.Properties.vals["schedule"].Description = "Required for reschedule. Omit for other actions."
+	case reflect.TypeOf(automationcontrol.Receipt{}):
+		s.Properties.vals["code"].Enum = []string{"applied", "denied", "busy", "expired", "uncertain", "failed"}
+	}
+	return s
+}
+
+func controlScheduleSchema() *oaSchema {
+	bounded := func(lo, hi int) *oaSchema { return &oaSchema{Type: "integer", Minimum: &lo, Maximum: &hi} }
+	s := &oaSchema{}
+	for _, kind := range []string{"interval", "daily", "weekly"} {
+		props := newProps()
+		props.set("kind", &oaSchema{Type: "string", Enum: []string{kind}})
+		if kind == "interval" {
+			props.set("minutes", bounded(1, 10080))
+		} else {
+			props.set("hour", bounded(0, 23))
+			props.set("minute", bounded(0, 59))
+			if kind == "weekly" {
+				props.set("weekdays", &oaSchema{Type: "array", Items: bounded(1, 7), Description: "One to seven distinct ISO weekdays, Monday = 1."})
+			}
+		}
+		s.OneOf = append(s.OneOf, &oaSchema{Type: "object", Closed: true, Properties: props, Required: props.keys})
+	}
+	return s
 }
 
 func automationRunReportSchema() *oaSchema {
