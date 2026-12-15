@@ -32,17 +32,21 @@ func TestTLSRequiresTrustedServerAndHostname(t *testing.T) {
 	if _, err := poll(t.Context(), client, server.URL, "sample-grant", ctrl.Poll{}); err == nil {
 		t.Fatal("untrusted certificate accepted")
 	}
-	tr.TLSClientConfig = tr.TLSClientConfig.Clone()
-	tr.TLSClientConfig.RootCAs = x509.NewCertPool()
-	tr.TLSClientConfig.RootCAs.AddCert(server.Certificate())
-	if _, err := poll(t.Context(), client, server.URL, "sample-grant", ctrl.Poll{}); err != nil {
-		t.Fatal(err)
-	}
-	client.CloseIdleConnections()
-	tr.TLSClientConfig = tr.TLSClientConfig.Clone()
-	tr.TLSClientConfig.ServerName = "different.example"
-	if _, err := poll(t.Context(), client, server.URL, "sample-grant", ctrl.Poll{}); err == nil {
-		t.Fatal("hostname mismatch accepted")
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
+	for _, name := range []string{"", "different.example"} {
+		c := newClient()
+		tlsConfig := c.Transport.(*http.Transport).TLSClientConfig
+		tlsConfig.RootCAs = roots
+		tlsConfig.ServerName = name
+		_, err := poll(t.Context(), c, server.URL, "sample-grant", ctrl.Poll{})
+		c.CloseIdleConnections()
+		if name == "" && err != nil {
+			t.Fatal(err)
+		}
+		if name != "" && err == nil {
+			t.Fatal("hostname mismatch accepted")
+		}
 	}
 	if requests.Load() != 1 {
 		t.Fatal("bearer reached an unverified peer")

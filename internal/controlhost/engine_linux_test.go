@@ -400,3 +400,22 @@ func TestFullLedgerRefusesLiveIDsAndPreventsReplayAfterPruning(t *testing.T) {
 		t.Fatal("evicted request replayed after rollback")
 	}
 }
+
+func TestCopiedCredentialCannotSendAnotherTargetsObservation(t *testing.T) {
+	f := setupFixture(t)
+	other := sampleJob()
+	other.Target, other.Timer, other.Service = "second", "second.timer", "second.service"
+	other.TokenFile = filepath.Join(f.h.files.root, "other.token")
+	f.config.Jobs = append(f.config.Jobs, other)
+	f.writeConfig(t)
+	writePrivate(t, other.TokenFile, []byte("control-test-token"))
+	for _, target := range []string{"archive", "second"} {
+		if _, err := f.h.pairing(target); err == nil {
+			t.Fatal("copied grant accepted")
+		}
+	}
+	writePrivate(t, other.TokenFile, []byte("different-grant"))
+	if _, err := f.h.pairing("second"); err != nil {
+		t.Fatal(err)
+	}
+}
