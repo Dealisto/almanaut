@@ -40,12 +40,7 @@ details are listed there.
   imports still accept versions 1 through 3. Older binaries reject the new
   format, so retain a pre-upgrade database backup for rollback.
 
-### Fixed
-- Preserve the request origin on same-origin HTTP form submissions so browser
-  login works on LAN addresses, while retaining cross-origin CSRF protection
-  and suppressing referrers sent to other origins.
-
-## [1.2.1] - Pending
+## [1.2.1] - 2026-12-15
 
 ### Changed
 - Update the Go toolchain to 1.26.12 and refresh dependencies, including the
