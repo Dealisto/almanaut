@@ -103,7 +103,7 @@ func automationControlPage(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := scriptID(r)
 		if id <= 0 {
-			http.Error(w, "invalid automation ID", 400)
+			http.Error(w, "invalid automation ID", http.StatusBadRequest)
 			return
 		}
 		var token string
@@ -112,13 +112,13 @@ func automationControlPage(db *sql.DB) http.HandlerFunc {
 			token, err = changeAutomationControl(r, db, id)
 			switch {
 			case errors.Is(err, errControlAdmin):
-				http.Error(w, "administrator required", 403)
+				http.Error(w, "administrator required", http.StatusForbidden)
 				return
 			case errors.Is(err, store.ErrControlInput):
-				http.Error(w, "invalid action, confirmation or schedule", 400)
+				http.Error(w, "invalid action, confirmation or schedule", http.StatusBadRequest)
 				return
 			case errors.Is(err, store.ErrControlConflict):
-				http.Error(w, "the pairing or request changed; reload timer control", 409)
+				http.Error(w, "the pairing or request changed; reload timer control", http.StatusConflict)
 				return
 			case err != nil:
 				notFoundOrServerError(w, r, "automation", err)
