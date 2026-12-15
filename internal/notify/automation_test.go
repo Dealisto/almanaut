@@ -323,6 +323,10 @@ func TestAutomationConfirmedPauseOnlySuppressesMissingAndRechecks(t *testing.T) 
 	sender := &fakeSender{}
 	n := f.notifier(NewAutomationChannel("ntfy", "test", sender))
 	n.ControlEnabled = true
+	checkAutomationPass(t, n) // Establish the destination while both jobs are healthy.
+	if len(sender.sent) != 0 {
+		t.Fatal("unexpected initial notification", sender.sent)
+	}
 	f.now = f.now.Add(2 * time.Hour)
 	candidates, err := n.candidates(t.Context())
 	if err != nil || len(candidates) != 2 {
@@ -336,7 +340,7 @@ func TestAutomationConfirmedPauseOnlySuppressesMissingAndRechecks(t *testing.T) 
 	}
 	observe(ctrl.Observation{Paused: true, PausedSince: f.now.Unix(), TimeZone: "UTC"})
 	for _, c := range candidates {
-		if _, err := n.deliver(t.Context(), c); err != nil {
+		if err := n.deliver(t.Context(), c); err != nil {
 			t.Fatal(err)
 		}
 	}
