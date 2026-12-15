@@ -14,7 +14,7 @@ import (
 const BackupRunRetention = 200
 
 var ErrBackupRunConflict = errors.New("run_id already exists with different report data")
-var ErrBackupRunTooOld = errors.New("report predates the retained history window")
+var ErrBackupRunTooOld = errors.New("report predates the retained backup history window")
 
 type RunDisposition int
 

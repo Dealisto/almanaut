@@ -128,7 +128,7 @@ func TestAutomationRunReportRevalidates(t *testing.T) {
 		{"revoked", "DELETE FROM api_tokens", 401},
 		{"expired", "UPDATE api_tokens SET expires_at='2000-01-01T00:00:00Z'", 401},
 		{"demoted", "UPDATE users SET role='viewer'", 403},
-		{"rescaled", "UPDATE api_tokens SET scope='read-only'", 403},
+		{"scope changed", "UPDATE api_tokens SET scope='read-only'", 403},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h, db, token := agentServer(t, domain.ScopeAutomationReport)
@@ -169,7 +169,14 @@ func TestAutomationRunReportBoundaries(t *testing.T) {
 	for _, bad := range []struct {
 		body   string
 		status int
-	}{{base + " {}", 400}, {strings.Repeat(" ", 16<<10) + base, 413}, {`null`, 400}} {
+	}{
+		{base + " {}", 400},
+		{strings.Replace(base, "started_at", "Started_At", 1), 400},
+		{strings.TrimSuffix(base, "}") + `,"status":"running"}`, 400},
+		{strings.TrimSuffix(base, "}") + `,"completed_at":null}`, 400},
+		{strings.Repeat(" ", 16<<10) + base, 413},
+		{`null`, 400},
+	} {
 		if rec := automationRunRequest(h, "POST", path, token, strings.NewReader(bad.body)); rec.Code != bad.status {
 			t.Fatalf("bad report=%d want %d", rec.Code, bad.status)
 		}

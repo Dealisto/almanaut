@@ -29,33 +29,57 @@ func automationReport(run domain.BackupRun) automationRunReport {
 }
 
 func decodeJobRun(raw []byte, kind string, id int64) (domain.BackupRun, error) {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	if kind == "automation" {
+		return decodeAutomationRun(decoder, id)
+	}
 	var backup struct {
 		automationRunReport
 		DurationSeconds *int64 `json:"duration_seconds"`
 		SizeBytes       *int64 `json:"size_bytes"`
 		Message         string `json:"message"`
 	}
-	var dst any = &backup
-	if kind == "automation" {
-		dst = &backup.automationRunReport
-	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(dst); err != nil {
-		if kind == "backup" {
-			return domain.BackupRun{}, errors.New("invalid backup run JSON: " + err.Error())
-		}
-		return domain.BackupRun{}, errors.New("invalid automation run JSON")
+	if err := decoder.Decode(&backup); err != nil {
+		return domain.BackupRun{}, errors.New("invalid backup run JSON: " + err.Error())
 	}
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return domain.BackupRun{}, errors.New("exactly one JSON report is required")
 	}
-	run := domain.BackupRun{RunID: backup.RunID, Status: backup.Status, StartedAt: backup.StartedAt, CompletedAt: backup.CompletedAt,
-		DurationSeconds: backup.DurationSeconds, SizeBytes: backup.SizeBytes, Message: backup.Message}
-	if kind == "backup" {
-		run.BackupID = id
-	} else {
-		run.AutomationID = id
+	return domain.BackupRun{BackupID: id, RunID: backup.RunID, Status: backup.Status,
+		StartedAt: backup.StartedAt, CompletedAt: backup.CompletedAt,
+		DurationSeconds: backup.DurationSeconds, SizeBytes: backup.SizeBytes, Message: backup.Message}, nil
+}
+
+// Decode exact field names and reject duplicates, including contradictory statuses
+// in the same report. All four values, when present, are nonempty strings.
+func decodeAutomationRun(dec *json.Decoder, id int64) (domain.BackupRun, error) {
+	run := domain.BackupRun{AutomationID: id}
+	invalid := errors.New("invalid automation run JSON")
+	token, err := dec.Token()
+	if err != nil || token != json.Delim('{') {
+		return run, invalid
+	}
+	fields := map[string]*string{"run_id": &run.RunID, "status": &run.Status, "started_at": &run.StartedAt, "completed_at": &run.CompletedAt}
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return run, invalid
+		}
+		name, _ := key.(string)
+		field := fields[name]
+		if field == nil || *field != "" {
+			return run, invalid
+		}
+		if err := dec.Decode(field); err != nil || *field == "" {
+			return run, invalid
+		}
+	}
+	if token, err = dec.Token(); err != nil || token != json.Delim('}') {
+		return run, invalid
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return run, errors.New("exactly one JSON report is required")
 	}
 	return run, nil
 }
@@ -128,6 +152,8 @@ func reportJobRun(deps handlerDeps, kind string) http.HandlerFunc {
 		})
 		if err != nil {
 			switch {
+			case kind == "automation" && errors.Is(err, store.ErrBackupRunTooOld):
+				writeJSONError(w, http.StatusConflict, "report predates the retained automation history window")
 			case errors.Is(err, store.ErrBackupRunConflict), errors.Is(err, store.ErrBackupRunTooOld):
 				writeJSONError(w, http.StatusConflict, err.Error())
 			case errors.Is(err, store.ErrNotFound):
