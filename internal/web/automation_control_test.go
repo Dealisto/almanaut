@@ -383,3 +383,24 @@ func TestAutomationControlScheduleForms(t *testing.T) {
 		}
 	}
 }
+
+func TestAutomationControlScheduleRefusalGuidance(t *testing.T) {
+	data := controlPageData{ControlSnapshot: store.ControlSnapshot{
+		Automation: domain.Automation{Name: "Report", SchedulerKind: "systemd"},
+		PairingID:  1,
+		Recent:     []store.ControlStatus{{Action: "reschedule", State: ctrl.ScheduleTooSoon}},
+	}}
+	page, err := pages["automation_control.html"].Clone()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if err := page.ExecuteTemplate(&b, "content", data); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Refused", "Wait until after the next run", "pause the timer"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("schedule refusal is missing %q", want)
+		}
+	}
+}
