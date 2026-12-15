@@ -10,7 +10,7 @@ details are listed there.
 
 ## [Unreleased]
 
-## [1.2.1] - Pending
+## [1.2.1] - 2026-12-15
 
 ### Changed
 - Update the Go toolchain to 1.26.12 and refresh dependencies, including the

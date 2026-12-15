@@ -24,7 +24,7 @@ It is deliberately small: a single binary, SQLite storage, and a server-rendered
 UI. Export the inventory as YAML, or stop the server and copy the database for a
 complete backup; see the [backup guide](docs/export-import.md#complete-backups).
 
-> **Status:** stable — **v1.2.0** is the latest release recorded in this
+> **Status:** stable — **v1.2.1** is the latest release recorded in this
 > repository. This README and the guides describe the current source tree,
 > including changes under [Unreleased](CHANGELOG.md#unreleased). The `:dev`
 > image follows `master`; versioned images contain only their release's changes.
