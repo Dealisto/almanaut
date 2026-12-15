@@ -65,7 +65,11 @@ func (t fileTrust) checkpoint(path string, now int64) (clockState, error) {
 
 func (h *helper) recoverClock() error {
 	path := filepath.Join(h.stateDir, "clock")
-	if _, err := h.files.readClock(path); err != nil {
+	f, err := h.files.openPrivate(path)
+	if err != nil {
+		return err
+	}
+	if err = f.Close(); err != nil {
 		return err
 	}
 	now := h.now().Unix()

@@ -53,9 +53,9 @@ The reported schedule comes from the manager's `TimersCalendar` and `TimersMonot
 
 If the paired server returns HTTP 409 for a receipt (for example after a database restore), the helper records the conflict in the local journal and ledger, with the request ID and original outcome. It resumes ordinary observation on its next poll. The prior action stays consumed and an uncertain result keeps its local hold. Check the timer and the two histories before authorizing further work. Authentication and connection failures continue to retry the outstanding receipt.
 
-## Recover after correcting the host clock
+## Recover after correcting the host clock or finding a corrupt checkpoint
 
-If the host clock jumps forward and is then corrected, ordinary polling keeps the highest recorded time and refuses new mutations. First verify the host's time and time synchronization. Install a compatible server and helper. As root, stop polling and establish a fresh request namespace for this helper:
+If the host clock jumps forward and is then corrected, ordinary polling keeps the highest recorded time and refuses new mutations. A corrupt checkpoint also stops polling. The same offline command can replace its contents if the file still has the required ownership and private permissions. Leave the file and all ledgers in place. First verify the host's time and time synchronization. Install a compatible server and helper. As root, stop polling and establish a fresh request namespace for this helper:
 
 ```sh
 systemctl stop almanaut-control.service
@@ -64,6 +64,8 @@ systemctl start almanaut-control.service
 ```
 
 The middle command runs offline under the helper's exclusive state lock. It atomically persists the corrected time and a random epoch for all local targets. Preserve the clock file, ledgers, timer baselines and pause markers. The next poll announces this epoch. A new administrator request can run after the full local cooldown from recovery. Requests queued before the first new poll retain their original IDs and cannot execute in the new epoch. Request identities and receipts in a recovered epoch use its 32 hexadecimal digits, a dot and the original request ID. Repeating recovery creates another new namespace. Past receipts and uncertain-operation holds survive. Reconcile an uncertain timer with the offline restoration procedure separately.
+
+The host must support both atomic no-replace and exchange renames in the private state directory and in the timer drop-in directory. The helper checks both directories before applying a request. A failed check returns a denial and leaves the timer and its saved state in place.
 
 ## Inspect and restore offline
 

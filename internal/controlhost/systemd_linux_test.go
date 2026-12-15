@@ -553,3 +553,45 @@ func TestSystemdPollingReceiptAndOfflineRestore(t *testing.T) {
 		t.Fatal("offline restore left timer paused")
 	}
 }
+
+func TestUnsupportedAtomicRenameRefusesBeforeMutation(t *testing.T) {
+	for _, flag := range []uint{unix.RENAME_EXCHANGE, unix.RENAME_NOREPLACE} {
+		for _, location := range []string{"state", "drop-in"} {
+			t.Run(fmt.Sprintf("%s-%d", location, flag), func(t *testing.T) {
+				m := newTimerManager(t)
+				state := filepath.Join(m.s.root, m.s.StateDir)
+				drop := m.unitPath(m.job.Timer + ".d")
+				directory := state
+				if location == "drop-in" {
+					directory = drop
+				}
+				dirInfo, err := os.Stat(directory)
+				if err != nil {
+					t.Fatal(err)
+				}
+				originalRename := timerRename
+				t.Cleanup(func() { timerRename = originalRename })
+				timerRename = func(a int, x string, b int, y string, flags uint) error {
+					f, err := os.Stat(fmt.Sprintf("/proc/self/fd/%d", a))
+					if err != nil {
+						return err
+					}
+					if flags == flag && os.SameFile(dirInfo, f) {
+						return unix.EOPNOTSUPP
+					}
+					return originalRename(a, x, b, y, flags)
+				}
+				m.apply(t, "reschedule", &ctrl.Schedule{Kind: "interval", Minutes: 45}, "denied")
+				for _, dir := range []string{state, drop} {
+					entries, err := os.ReadDir(dir)
+					if err != nil || len(entries) != 0 {
+						t.Fatalf("unexpected files in %s: %v, %v", dir, entries, err)
+					}
+				}
+				if len(m.changes) != 0 {
+					t.Fatal(m.changes)
+				}
+			})
+		}
+	}
+}

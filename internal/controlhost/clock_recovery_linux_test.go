@@ -2,6 +2,9 @@ package controlhost
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,5 +104,39 @@ func TestClockRecoveryFencesUnseenAndOldEnvelopes(t *testing.T) {
 	}
 	if epoch == previousEpoch || len(f.units.applied) != 1 || f.state(t).lookup(oldEpoch.ID).Code != "denied" {
 		t.Fatal("repeated recovery retained the old epoch")
+	}
+}
+
+func TestCorruptCheckpointOfflineRecovery(t *testing.T) {
+	f := setupFixture(t)
+	req := f.request(1)
+	f.serve(t, func(ctrl.Poll, string) (int, ctrl.Reply, error) { return 200, ctrl.Reply{}, nil })
+	if err := f.h.pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(f.h.stateDir, "clock")
+	if err := os.WriteFile(path, []byte(strings.Repeat("?", 512)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.h.pass(t.Context()); err == nil {
+		t.Fatal("poll accepted corrupt checkpoint")
+	}
+	if err := f.h.recoverClock(); err != nil {
+		t.Fatal(err)
+	}
+	f.serve(t, func(p ctrl.Poll, _ string) (int, ctrl.Reply, error) {
+		if p.Epoch == "" {
+			t.Fatal("missing recovery epoch")
+		}
+		if p.Receipt != nil {
+			return 200, ctrl.Reply{}, nil
+		}
+		return 200, ctrl.Reply{Request: &req}, nil
+	})
+	if err := f.h.pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.units.applied) != 0 || f.state(t).lookup(req.ID).Code != "denied" {
+		t.Fatal("pre-recovery request survived")
 	}
 }

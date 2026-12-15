@@ -358,6 +358,9 @@ func (s Systemd) Apply(ctx context.Context, j Job, r ctrl.Request) string {
 	if r.Action == "run_now" && x.Paused {
 		return "denied"
 	}
+	if probeTimerRenames(f.state) != nil || probeTimerRenames(f.drop) != nil {
+		return "denied"
+	}
 	// Reapplying the effective schedule would unnecessarily re-arm the timer.
 	if r.Action == "reschedule" && sameSchedule(*x.Schedule, *r.Schedule) {
 		return "applied"

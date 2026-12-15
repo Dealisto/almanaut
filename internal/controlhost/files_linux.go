@@ -43,7 +43,7 @@ func (t fileTrust) directory(path string, private bool) error {
 	return nil
 }
 
-func (t fileTrust) read(path string, limit int) ([]byte, error) {
+func (t fileTrust) openPrivate(path string) (*os.File, error) {
 	if !filepath.IsAbs(path) || path != filepath.Clean(path) {
 		return nil, errors.New("expected a clean absolute file path")
 	}
@@ -54,15 +54,25 @@ func (t fileTrust) read(path string, limit int) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
+		f.Close()
 		return nil, err
 	}
 	st := info.Sys().(*syscall.Stat_t)
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || st.Uid != t.uid || st.Nlink != 1 {
+		f.Close()
 		return nil, errors.New("expected a private, singly linked regular file with trusted ownership")
 	}
+	return f, nil
+}
+
+func (t fileTrust) read(path string, limit int) ([]byte, error) {
+	f, err := t.openPrivate(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
 	return readBounded(f, limit)
 }
 

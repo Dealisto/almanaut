@@ -15,6 +15,8 @@ import (
 const unitDirectory = "/etc/systemd/system"
 const overrideName = "90-almanaut-schedule.conf"
 
+var timerRename = unix.Renameat2
+
 var errMapping = errors.New("unsupported or changed local timer mapping")
 
 // The open descriptors anchor reads, renames and unlinks to the verified directories.
@@ -207,10 +209,39 @@ func (c *timerFileChange) rename(undo bool) error {
 		flags = unix.RENAME_EXCHANGE
 	}
 	d := int(c.dir.Fd())
-	if err := unix.Renameat2(d, from, d, to, flags); err != nil {
+	if err := timerRename(d, from, d, to, flags); err != nil {
 		return err
 	}
 	c.ownsTemporary = flags == unix.RENAME_EXCHANGE || to == c.temporary
+	return nil
+}
+
+// Probe each pinned filesystem using private scratch names. A first update may
+// only need NOREPLACE, but restoring or replacing it later can require EXCHANGE.
+func probeTimerRenames(dir *os.File) error {
+	a, err := prepareTimerFile(dir, "", []byte{}, false)
+	if err != nil {
+		return err
+	}
+	defer a.discard()
+	b, err := prepareTimerFile(dir, "", []byte{}, false)
+	if err != nil {
+		return err
+	}
+	defer b.discard()
+	fd := int(dir.Fd())
+	if err := timerRename(fd, a.temporary, fd, b.temporary, unix.RENAME_EXCHANGE); err != nil {
+		return err
+	}
+	if err := unix.Unlinkat(fd, b.temporary, 0); err != nil {
+		return err
+	}
+	b.ownsTemporary = false
+	if err := timerRename(fd, a.temporary, fd, b.temporary, unix.RENAME_NOREPLACE); err != nil {
+		return err
+	}
+	a.ownsTemporary = false
+	b.ownsTemporary = true
 	return nil
 }
 
