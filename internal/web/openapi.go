@@ -29,12 +29,15 @@ type oaSchema struct {
 	Properties                *oaProps
 	AdditionalProperties      *oaSchema // non-nil marks a free-form/typed object map; empty node → `true`
 	Description               string
+	Required                  []string
+	Enum                      []string
+	Closed                    bool
 	Minimum, Maximum, Default *int
 }
 
 func (s *oaSchema) isEmpty() bool {
 	return s.Ref == "" && s.Type == "" && s.Format == "" && !s.Nullable &&
-		s.Items == nil && s.Properties == nil && s.AdditionalProperties == nil && s.Description == "" && s.Minimum == nil && s.Maximum == nil && s.Default == nil
+		s.Items == nil && s.Properties == nil && s.AdditionalProperties == nil && s.Description == "" && len(s.Required) == 0 && len(s.Enum) == 0 && !s.Closed && s.Minimum == nil && s.Maximum == nil && s.Default == nil
 }
 
 func (s *oaSchema) MarshalJSON() ([]byte, error) {
@@ -57,7 +60,15 @@ func (s *oaSchema) MarshalJSON() ([]byte, error) {
 	if s.Properties != nil && len(s.Properties.keys) > 0 {
 		m["properties"] = s.Properties
 	}
-	if s.AdditionalProperties != nil {
+	if len(s.Required) > 0 {
+		m["required"] = s.Required
+	}
+	if len(s.Enum) > 0 {
+		m["enum"] = s.Enum
+	}
+	if s.Closed {
+		m["additionalProperties"] = false
+	} else if s.AdditionalProperties != nil {
 		if s.AdditionalProperties.isEmpty() {
 			m["additionalProperties"] = true // free-form object
 		} else {
@@ -451,6 +462,17 @@ func buildOpenAPIDoc(resources []mountable, version string) *openAPIDoc {
 		Responses: map[string]oaResponse{"204": {Description: "Copy accepted"}, "400": errorResp("Invalid timestamp or text"),
 			"401": errorResp("Invalid upload credential"), "409": errorResp("Older or conflicting capture"), "413": errorResp("Script exceeds 64 KiB"), "415": errorResp("Expected text/plain")},
 	}}
+	doc.Components.Schemas["AutomationRunReport"] = automationRunReportSchema()
+	doc.Paths["/api/automations/{id}/runs"] = &oaPathItem{
+		Get: &oaOperation{Tags: []string{"Automations"}, Summary: "List up to 200 runs, newest event first", Parameters: []oaParameter{idParam}, Responses: map[string]oaResponse{
+			"200": jsonArrayResp("Retained run reports", "AutomationRunReport"), "401": errorResp("Authentication required"), "403": errorResp("Inventory read access required"), "404": errorResp("Automation not found"),
+		}},
+		Post: &oaOperation{Tags: []string{"Automations"}, Summary: "Report a start or completion with an automation-report or read-write bearer token", Parameters: []oaParameter{idParam}, RequestBody: jsonBody("AutomationRunReport"), Responses: map[string]oaResponse{
+			"201": jsonResp("New run", "AutomationRunReport"), "200": jsonResp("Existing run completed or retry acknowledged", "AutomationRunReport"),
+			"400": errorResp("Invalid report"), "401": errorResp("Bearer token required"), "403": errorResp("Reporting scope and editor or administrator role required"), "404": errorResp("Automation not found"),
+			"409": errorResp("Conflicting run evidence or report outside retained history"), "413": errorResp("Report exceeds 16 KiB"),
+		}},
+	}
 
 	// Catalog settings are not entities with relationships or custom fields.
 	doc.Paths["/api/host-types"] = &oaPathItem{Get: &oaOperation{
@@ -625,7 +647,26 @@ func buildAPIDocs(resources []mountable, version string) apiDocsData {
 		{"POST", "/api/backups/{id}/runs", "Report an external run with a read-write bearer token; run_id is idempotent within retained history"},
 	}})
 	data.Schemas = append(data.Schemas, apiDocSchema{Name: "BackupRunReport", Fields: schemaFields(backupRunReportSchema())}, apiDocSchema{Name: "BackupRun", Fields: schemaFields(schemaForType(reflect.TypeOf(domain.BackupRun{})))})
+	data.Sections = append(data.Sections, apiDocSection{Name: "Automation runs", Endpoints: []apiDocEndpoint{
+		{"GET", "/api/automations/{id}/runs", "List the most recent 200 starts and completions"},
+		{"POST", "/api/automations/{id}/runs", "Submit a run report with an automation-report or read-write bearer token"},
+	}})
+	data.Schemas = append(data.Schemas, apiDocSchema{Name: "AutomationRunReport", Fields: schemaFields(automationRunReportSchema())})
+
 	return data
+}
+
+func automationRunReportSchema() *oaSchema {
+	s := schemaForType(reflect.TypeOf(automationRunReport{}))
+	s.Closed = true
+	s.Required = []string{"run_id", "status"}
+	s.Properties.vals["run_id"].Description = "External identifier (1–200 bytes), reused across a run's start, completion and retries."
+	s.Properties.vals["status"].Enum = []string{"running", "success", "failed"}
+	s.Properties.vals["started_at"].Format = "date-time"
+	s.Properties.vals["started_at"].Description = "Required for running. Optional for a terminal report. Must agree with an existing start."
+	s.Properties.vals["completed_at"].Format = "date-time"
+	s.Properties.vals["completed_at"].Description = "Required for success or failed. Omit for running. Timestamps allow up to five minutes of clock skew."
+	return s
 }
 
 func backupRunReportSchema() *oaSchema {

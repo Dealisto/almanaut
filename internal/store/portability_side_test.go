@@ -18,6 +18,7 @@ var notInSnapshot = map[string]string{
 	"health_rule_settings": "per-instance health policy; preserved across inventory imports",
 	"automation_scripts":   "private script copies and upload grants; cascade with automation replacement",
 	"backup_runs":          "operational run outcomes; cascade with backup inventory replacement",
+	"automation_runs":      "operational run outcomes; cascade with automation inventory replacement",
 	"schema_migrations":    "migration bookkeeping",
 	"users":                "accounts and credentials are per instance",
 	"sessions":             "credentials",

@@ -1022,6 +1022,7 @@ func New(cfg Config) http.Handler {
 			r.Get("/history", history(cat, changelog))
 			r.Get("/checks", healthChecks(services, certificates, hardware, subscriptions, relationships))
 			r.Get("/backups/{id}/runs", backupRunsPage(db))
+			r.Get("/automations/{id}/runs", automationRunsPage(db))
 			r.Get("/health-report", healthReport(repos, relationships, cat, changelog, cfg.StaleAfterDays))
 			r.Post("/health-report/acknowledge", acknowledgeStale(cat, changelog, db))
 			r.Get("/search", searchEntities(cat, db))
@@ -1072,14 +1073,15 @@ func New(cfg Config) http.Handler {
 		r.Use(limitBody)
 		if cfg.AuthEnabled {
 			r.Use(apiAuth(tokens, sessions, authEvents, tokenUses))
-			r.Use(rejectAgentScope)
+			r.Use(requireInventoryScope)
 			r.Use(requireWrite)
 		}
 		for _, rs := range resources {
 			rs.mountAPI(r, deps)
 		}
 		r.Get("/api/backups/{id}/runs", backupRunsJSON(db))
-		r.Post("/api/backups/{id}/runs", reportBackupRun(deps))
+		r.Post("/api/backups/{id}/runs", reportJobRun(deps, "backup"))
+		r.Get("/api/automations/{id}/runs", automationRunsJSON(db))
 		r.Get("/api/host-types", hostTypesJSON(hostTypes))
 		r.Get("/api/search", apiSearch(cat, db))
 		r.Get("/api/relationships", apiRelationships(db))
@@ -1092,6 +1094,9 @@ func New(cfg Config) http.Handler {
 	if cfg.AuthEnabled {
 		r.Method(http.MethodPut, "/api/automations/{id}/script", limitBodyBytes(maxAutomationScript, uploadPrivateScript(db)))
 	}
+	// A reporter can submit evidence without inventory access. Even deployments
+	// with public inventory require a bearer credential for automation reports.
+	r.With(limitBody, apiAuth(tokens, sessions, authEvents, tokenUses)).Post("/api/automations/{id}/runs", reportJobRun(deps, "automation"))
 
 	// The on-host agent's report endpoint is deliberately its own group: it
 	// needs apiAuth (to populate the token scope agentReport checks) but must

@@ -1,0 +1,10 @@
+{{define "content"}}
+<div class="page-header"><div class="ph-titles"><span class="ph-eyebrow">Automation runs</span><h1>{{.Automation.Name}}</h1></div><div class="ph-actions"><a class="btn" href="/automations/{{.Automation.ID}}">Automation details</a></div></div>
+<section class="panel"><h2>Run status <span class="badge">{{.State}}</span></h2><p>{{.Description}}</p>
+{{if and .Automation.Enabled .Automation.ExpectedIntervalMinutes}}<p class="form-help">Expected reporting interval in minutes: {{.Automation.ExpectedIntervalMinutes}}.</p>{{end}}</section>
+<section class="panel"><h2>Recent runs</h2>
+{{if .Runs}}<p class="form-help">Up to 200 runs, newest event first. Times are in UTC.</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">Run ID</th><th scope="col">Status</th><th scope="col">Started</th><th scope="col">Completed</th></tr></thead>
+<tbody>{{range .Runs}}<tr><td>{{.RunID}}</td><td>{{.Status}}</td><td>{{if .StartedAt}}<time datetime="{{.StartedAt}}">{{displayTime .StartedAt}}</time>{{else}}—{{end}}</td><td>{{if .CompletedAt}}<time datetime="{{.CompletedAt}}">{{displayTime .CompletedAt}}</time>{{else}}—{{end}}</td></tr>{{end}}</tbody></table></div>{{else}}<p>No runs have been reported.</p>{{end}}</section>
+<section class="panel"><h2>Report a run</h2><p>Send <code>POST /api/automations/{{.Automation.ID}}/runs</code> with an <code>automation-report</code> bearer token. Include a stable <code>run_id</code> and a <code>status</code>. Send <code>started_at</code> for <code>running</code>, or <code>completed_at</code> for <code>success</code> and <code>failed</code>. Use RFC3339 timestamps.</p></section>
+{{end}}
