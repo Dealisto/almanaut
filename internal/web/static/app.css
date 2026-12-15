@@ -470,3 +470,6 @@ form.stack .check input{flex:none;width:18px;height:18px;margin:2px 0 0}.check-g
 
 .pagination{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0;font-size:12px;color:var(--muted)}
 .pagination>span{margin-right:auto}
+
+.script-source { max-height: 32rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.script-digest { overflow-wrap: anywhere; }

@@ -277,6 +277,7 @@ type oaPathItem struct {
 }
 
 type oaOperation struct {
+	Security    []map[string][]string `json:"security,omitempty"`
 	Tags        []string              `json:"tags,omitempty"`
 	Summary     string                `json:"summary"`
 	Parameters  []oaParameter         `json:"parameters,omitempty"`
@@ -432,6 +433,16 @@ func buildOpenAPIDoc(resources []mountable, version string) *openAPIDoc {
 		}},
 	}
 
+	doc.Components.SecuritySchemes["scriptUpload"] = oaSecurityScheme{Type: "http", Scheme: "bearer", Description: "Write-only credential issued for one automation"}
+	doc.Paths["/api/automations/{id}/script"] = &oaPathItem{Put: &oaOperation{
+		Tags: []string{"Automations"}, Summary: "Replace the private script copy",
+		Security:    []map[string][]string{{"scriptUpload": {}}},
+		Parameters:  []oaParameter{idParam, {Name: "X-Captured-At", In: "header", Required: true, Schema: &oaSchema{Type: "string", Format: "date-time"}}},
+		RequestBody: &oaRequestBody{Required: true, Content: map[string]oaMediaType{"text/plain": {Schema: &oaSchema{Type: "string", Description: "UTF-8 script copy, up to 65536 bytes"}}}},
+		Responses: map[string]oaResponse{"204": {Description: "Copy accepted"}, "400": errorResp("Invalid timestamp or text"),
+			"401": errorResp("Invalid upload credential"), "409": errorResp("Older or conflicting capture"), "413": errorResp("Script exceeds 64 KiB"), "415": errorResp("Expected text/plain")},
+	}}
+
 	// Catalog settings are not entities with relationships or custom fields.
 	doc.Paths["/api/host-types"] = &oaPathItem{Get: &oaOperation{
 		Tags: []string{"General"}, Summary: "List available host type names and labels",
@@ -583,6 +594,7 @@ func buildAPIDocs(resources []mountable, version string) apiDocsData {
 			{"GET", "/api/relationships", "List a page of relationships (page, per_page)"},
 			{"GET", "/api/host-types", "List available host type names and labels"},
 			{"GET", "/metrics", "Prometheus metrics"},
+			{"PUT", "/api/automations/{id}/script", "Upload a bounded private copy with its write-only credential"},
 			{"GET", "/api/openapi.json", "This API's OpenAPI 3 document"},
 		},
 	})

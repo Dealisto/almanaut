@@ -946,6 +946,8 @@ func New(cfg Config) http.Handler {
 		if cfg.AuthEnabled {
 			r.Group(func(r chi.Router) {
 				r.Use(requireAdmin)
+				r.Get("/automations/{id}/script", privateScript(db))
+				r.Post("/automations/{id}/script", privateScript(db))
 				r.Get("/users", listUsers(users))
 				r.Post("/users", createUser(users))
 				r.Post("/users/{id}/delete", deleteUser(users, db, authEvents))
@@ -1082,6 +1084,10 @@ func New(cfg Config) http.Handler {
 		// session cookie (logged-in browser). Not under CSRF; no creds → 401.
 		r.Get("/metrics", metricsHandler(repos, relationships))
 	})
+
+	if cfg.AuthEnabled {
+		r.Method(http.MethodPut, "/api/automations/{id}/script", limitBodyBytes(maxAutomationScript, uploadPrivateScript(db)))
+	}
 
 	// The on-host agent's report endpoint is deliberately its own group: it
 	// needs apiAuth (to populate the token scope agentReport checks) but must

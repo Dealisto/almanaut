@@ -1,0 +1,19 @@
+{{define "content"}}
+<div class="page-header"><div class="ph-titles"><span class="ph-eyebrow">{{.Name}}</span><h1>Private script copy</h1></div>
+<a class="btn" href="/automations/{{.ID}}">Automation details</a></div>
+<section class="panel">
+<h2>{{if .Enabled}}Viewing enabled{{else}}Viewing disabled{{end}}</h2>
+<p>Scripts may contain passwords or API keys. Administrators can read stored copies, and full database backups contain them.</p>
+{{if .UploadToken}}<p>Save this upload credential on the host. It is shown once and can only replace this automation’s copy.</p><code>{{.UploadToken}}</code>{{end}}
+{{if .Enabled}}
+<p>Upload a UTF-8 file of up to 64 KiB to <code>PUT /api/automations/{{.ID}}/script</code> with the upload credential and the capture time.</p>
+<form method="post">{{csrfField}}<button class="btn" name="action" value="disable">Disable and delete copy</button></form>
+{{else}}
+<form class="stack" method="post">{{csrfField}}<label><input type="checkbox" name="acknowledge" value="yes" required> Allow this host to store a script copy for administrators.</label>
+<button class="btn btn-primary" name="action" value="enable">Enable viewing</button></form>
+{{end}}</section>
+{{if .Enabled}}<section class="panel"><h2>Latest copy</h2>{{if .CapturedAt}}
+<dl class="def-grid"><div class="field-pair"><dt>Captured (UTC)</dt><dd>{{.CapturedAt}}</dd></div><div class="field-pair"><dt>SHA-256</dt><dd class="script-digest">{{.Digest}}</dd></div></dl>
+<pre class="script-source" tabindex="0" aria-label="Read-only script text"><code>{{.Source}}</code></pre>
+{{else}}<p>The host has not uploaded a copy yet.</p>{{end}}</section>{{end}}
+{{end}}

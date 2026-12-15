@@ -67,6 +67,8 @@ for scheduled snapshots and the external configuration to preserve separately.
 
 **Automation & integrations**
 
+- [Scheduled automations](docs/automations.md) with run history, reporting deadlines, opt-in alerts and private script copies.
+
 - **Auto-discovery** from Docker / Podman (via the socket), a network subnet scan,
   Proxmox VE, and XCP-ng via Xen Orchestra — review and import without
   overwriting manual records
@@ -141,7 +143,7 @@ The full documentation lives in [`docs/`](docs/README.md):
 | [SNMP and LLDP](docs/snmp.md) | Configure read-only collection and review inventory changes |
 | [Configuration](docs/configuration.md) | Every environment variable, secrets from files, reverse proxy & TLS, the security model |
 | [Authentication & access control](docs/authentication.md) | Roles, sessions, login throttling, lockout recovery, TOTP 2FA, reverse-proxy SSO, the audit log |
-| [The inventory model](docs/inventory-model.md) | The 17 entity types, sites/locations/racks, NICs & ports, IPAM, custom fields, attachments, history |
+| [The inventory model](docs/inventory-model.md) | Catalog entity types, sites/locations/racks, NICs & ports, IPAM, custom fields, attachments, history |
 | [Lists, saved views & bulk editing](docs/lists-and-views.md) | Filtering and sorting, saved views, bulk actions on list pages |
 | [Inventory health](docs/inventory-health.md) | The health report and its audit rules, stale entities, the checks page, impact analysis |
 | [Auto-discovery](docs/discovery.md) | Docker / Podman containers, network scan, Proxmox VE, XCP-ng via Xen Orchestra |

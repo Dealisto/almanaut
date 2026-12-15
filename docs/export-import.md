@@ -121,7 +121,9 @@ or browser restore operation in this workflow.
 
 ## Export format compatibility
 
-Exports use **format version 4**, adding each host's `agent_protected_fields`,
+Exports use **format version 5** and include automation inventory. Versions 1 through 4 remain importable. Replacing inventory clears automation run evidence, private script copies, upload credentials and alert state. Full database backups include this private data.
+
+Version 4 added each host's `agent_protected_fields`,
 structured `network_interfaces` and `ip_addresses`, and each backup's
 `expected_interval_hours` monitoring policy.
 Versions 1, 2 and 3 remain importable; files without a protection policy restore
@@ -137,8 +139,7 @@ associations must have a valid source key, unique source/external-ID pair and
 an existing host or service target. Invalid catalogs or associations reject
 the entire import before any inventory is replaced.
 
-Older Almanaut binaries reject version 4 exports rather than silently losing
-agent protection. **Keep a pre-upgrade database backup for rollback**; switching
+Earlier importers reject snapshots newer than the formats they support. **Keep a pre-upgrade database backup for rollback**; switching
 the binary back does not undo database migrations, and the new export cannot
 be restored by an older importer. Restore that backup together with the older
 binary when rolling back.
