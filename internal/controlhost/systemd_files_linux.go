@@ -21,12 +21,15 @@ var errMapping = errors.New("unsupported or changed local timer mapping")
 type timerFiles struct {
 	units, drop, state *os.File
 	uid                uint32
+	pinned             *timerMapping
 }
 
 type fileIdentity struct {
-	Device uint64
-	Inode  uint64
-	Digest string
+	Path           string
+	UID, GID, Mode uint32
+	Digest         string
+	Device         uint64 `json:"-"`
+	Inode          uint64 `json:"-"`
 }
 
 func identity(f *os.File, uid uint32, dir bool) (fileIdentity, error) {
@@ -41,7 +44,7 @@ func identity(f *os.File, uid uint32, dir bool) (fileIdentity, error) {
 	if st.Uid != uid || st.Mode&0022 != 0 || uint32(st.Mode)&unix.S_IFMT != kind || (!dir && st.Nlink != 1) {
 		return fileIdentity{}, errMapping
 	}
-	return fileIdentity{Device: uint64(st.Dev), Inode: st.Ino}, nil
+	return fileIdentity{UID: st.Uid, GID: st.Gid, Mode: uint32(st.Mode) & 07777, Device: uint64(st.Dev), Inode: st.Ino}, nil
 }
 
 func childFile(parent *os.File, name string, dir bool) (*os.File, error) {

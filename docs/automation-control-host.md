@@ -17,7 +17,9 @@ The example target `report` runs a harmless foreground oneshot at 03:00 local ti
 | `/var/lib/almanaut-control` | Persistent private state, mode 0700. The packaged service provisions it with `StateDirectory=`. Back it up with its ownership and permissions. |
 | `/etc/systemd/system/almanaut-control.service` | Hardened polling service, mode 0644. Adjust its exact `ReadWritePaths=` entry for each mapped timer. |
 
-Use real directories throughout these paths, with root ownership and no group or other write access. Keep the unit files free of symlinks and hard links. The host checks ownership while walking the directories. At the first action it records the identities of the state and drop-in directories, both unit files, their content digests, the original schedule, the timer's enablement and its active state.
+Use real directories throughout these paths, with root ownership and no group or other write access. Keep the unit files free of symlinks and hard links. The host checks ownership while walking the directories. At the first mutation it records each fragment and directory path, numeric owner and group, permission bits, both base fragments’ SHA-256 digests, the original schedule, enablement and activity. A backup can restore the same paths on a different filesystem. Preserve contents, ownership and modes. Device and inode numbers guard against replacements during an individual operation.
+
+An older, unversioned baseline includes the unit names and digests but lacks ownership and mode fields. The helper checks the digests, mapped paths and current trust requirements. The next authorized mutation that needs the baseline records the inspected metadata. Check restored ownership and modes against your backup before the first poll after upgrading.
 
 Set `server_url` to the intended HTTPS origin. Certificates use the host trust store and normal hostname verification. The helper refuses redirects and permits plain HTTP only on numeric loopback. Pair the inventory record with the local target and save its single polling credential in the matching token file. Choose the smallest action set the job needs. With `reschedule`, list permitted forms and supply both interval bounds if allowing intervals. Set `cooldown_seconds` to the minimum elapsed time between actions on this target. Optional `earliest_minute`, `latest_minute` and `allowed_weekdays` narrow calendar permissions. [Example configuration](../packaging/automation-control/config.example.json)
 
@@ -59,7 +61,37 @@ systemctl list-timers --all report.timer
 
 Run the recovery command as root. It uses the local baseline in `/var/lib/almanaut-control/original-report.json` and needs no network. It verifies both files and their mapping, removes its generated override, reloads the manager when needed, clears the pause marker and restores the original timer activity. It verifies the effective schedule and unchanged enablement before releasing the baseline. An active persistent calendar timer can catch up immediately during restoration. Completed payload actions cannot be undone.
 
-If a local administrator changed the unit identity, enablement or effective mapping, automatic restoration refuses the change. Keep polling stopped. Compare the saved baseline with the base fragments, actual drop-ins, enablement links and journal. If the helper is unavailable, a host administrator can stop the mapped timer, remove only the verified generated override, reload systemd, verify the original schedule and triggering service, remove only that target's pause marker, and re-establish the recorded enablement and activity. Preserve the claim ledger. Reconcile the mapping and local state before permitting further polls. Restore the target before intentionally replacing its unit files or changing its allowlist mapping.
+### Manual recovery for the report example
+
+Use this procedure if automatic recovery refuses a changed mapping or the helper executable is unavailable. Substitute the verified names for your target. Work locally as root and keep the polling service stopped until recovery is complete.
+
+1. Stop polling and stop the timer. A service invocation already in progress can finish. Save a private copy of the complete state directory, the two fragments and the drop-in directory before changing them. Record the current enablement, activity and service job. Inspect the baseline locally.
+
+   ```sh
+   systemctl stop almanaut-control.service
+   systemctl show report.timer -p UnitFileState -p ActiveState -p Triggers
+   systemctl show report.service -p ActiveState -p Job -p TriggeredBy
+   systemctl stop report.timer
+   recovery=$(mktemp -d /root/report-recovery.XXXXXX)
+   cp -a /var/lib/almanaut-control /etc/systemd/system/report.timer /etc/systemd/system/report.service /etc/systemd/system/report.timer.d "$recovery/"
+   cat "$recovery/almanaut-control/original-report.json"
+   stat -c '%n %u:%g %a' /etc/systemd/system/report.timer /etc/systemd/system/report.service /etc/systemd/system/report.timer.d /var/lib/almanaut-control
+   sha256sum /etc/systemd/system/report.timer /etc/systemd/system/report.service
+   systemctl cat report.timer report.service
+   ```
+
+2. Match the baseline’s `Mapping` to these paths and its fragment digests to a trusted local copy. Record its `Enabled`, `Active` and `Schedule`. If the baseline is missing or damaged, recover these settings from the host’s configuration backup or the host owner’s installation records. Inspect unexpected overrides and reconcile changed fragments with the host owner. Locate the verified helper override at `/etc/systemd/system/report.timer.d/90-almanaut-schedule.conf`. Compare its header and directives with the recorded schedule change. If present and verified, move just that file into the private recovery directory. Reload with the timer stopped.
+
+   ```sh
+   # Run the move only when the verified helper override exists.
+   mv -- /etc/systemd/system/report.timer.d/90-almanaut-schedule.conf "$recovery/"
+   systemctl daemon-reload
+   systemctl show report.timer -p FragmentPath -p DropInPaths -p Triggers -p TimersCalendar -p TimersMonotonic -p ActiveState
+   systemctl show report.service -p FragmentPath -p DropInPaths -p TriggeredBy
+   ```
+
+3. Confirm the original effective schedule, the expected oneshot and the stopped timer. Restore the recorded enablement with `systemctl enable report.timer` or `systemctl disable report.timer`. These commands change boot enablement. If the verified `/var/lib/almanaut-control/paused-report` marker exists, move it into the recovery directory. If `Active` was true, run `systemctl start report.timer` during a suitable window. A persistent timer can immediately catch up. If `Active` was false, leave the timer stopped. Check `systemctl show report.timer -p UnitFileState -p ActiveState`, `systemctl list-timers --all report.timer` and the service journal.
+4. Keep the claim ledger and clock checkpoint in place. Once the mapping is reconciled, run `almanaut-control -restore report` with polling stopped to verify the local state and release an interrupted claim. If the mapping intentionally changed and the old baseline still prevents recovery, archive only `original-report.json` in the private recovery directory after independently verifying step 3. Run `-restore report` again to clear the hold. Resume polling only after the host owner has verified the installed mapping and original settings.
 
 ## Migrate one cron entry
 

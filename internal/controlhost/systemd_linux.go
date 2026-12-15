@@ -21,6 +21,7 @@ type timerMapping struct {
 }
 
 type timerOriginal struct {
+	Version         int
 	Mapping         timerMapping
 	Enabled, Active bool
 	Schedule        ctrl.Schedule
@@ -48,8 +49,12 @@ func readTimerJSON[T any](f *timerFiles, name string) (*T, error) {
 	if err != nil || b == nil {
 		return nil, err
 	}
+	return canonicalJSON[T](b)
+}
+
+func canonicalJSON[T any](b []byte) (*T, error) {
 	var v T
-	if err = json.Unmarshal(b, &v); err != nil {
+	if err := json.Unmarshal(b, &v); err != nil {
 		return nil, errMapping
 	}
 	canonical, err := json.Marshal(v)
@@ -132,6 +137,10 @@ func (f *timerFiles) mapping(j Job, stateDir string) (timerMapping, error) {
 		return m, err
 	}
 	m.StateDir, err = identity(f.state, f.uid, true)
+	m.TimerFile.Path = unitDirectory + "/" + j.Timer
+	m.ServiceFile.Path = unitDirectory + "/" + j.Service
+	m.OverrideDir.Path = m.TimerFile.Path + ".d"
+	m.StateDir.Path = stateDir
 	return m, err
 }
 
@@ -140,11 +149,13 @@ func (f *timerFiles) diskState(j Job, stateDir string, x *inspectedTimer) error 
 	if x.mapping, err = f.mapping(j, stateDir); err != nil {
 		return err
 	}
-	if x.original, err = readTimerJSON[timerOriginal](f, originalName(j)); err != nil {
-		return err
-	}
-	if x.original != nil && (x.original.Mapping != x.mapping || x.original.Schedule.Validate() != nil) {
+	if f.pinned == nil {
+		f.pinned = &x.mapping
+	} else if *f.pinned != x.mapping {
 		return errMapping
+	}
+	if x.original, err = f.original(j, x.mapping.portable()); err != nil {
+		return err
 	}
 	if x.marker, err = readTimerJSON[pauseMarker](f, markerName(j)); err != nil {
 		return err
@@ -275,6 +286,9 @@ func (s Systemd) inspect(ctx context.Context, j Job, f *timerFiles, recovering b
 			x.PausedSince = x.marker.Since
 		}
 	}
+	if err := s.checkPaths(j, f); err != nil {
+		return x, err
+	}
 	return x, x.Observation.Validate()
 }
 
@@ -291,7 +305,10 @@ func (s Systemd) Observe(ctx context.Context, j Job) (ctrl.Observation, error) {
 	return x.Observation, nil
 }
 
-func (s Systemd) manage(ctx context.Context, args ...string) error {
+func (s Systemd) manage(ctx context.Context, j Job, f *timerFiles, args ...string) error {
+	if err := s.checkPaths(j, f); err != nil {
+		return err
+	}
 	_, err := s.run(ctx, "/usr/bin/systemctl", append([]string{"--system", "--no-ask-password", "--no-pager", "--job-mode=fail"}, args...)...)
 	return err
 }
@@ -316,20 +333,28 @@ func (s Systemd) Apply(ctx context.Context, j Job, r ctrl.Request) string {
 	if r.Action == "run_now" && x.Paused {
 		return "denied"
 	}
-	if x.original == nil {
-		v := timerOriginal{Mapping: x.mapping, Enabled: x.Enabled, Active: x.active, Schedule: *x.Schedule}
-		if err = putTimerJSON(f.state, originalName(j), v); err != nil {
+	if x.original == nil || x.original.Version == 0 {
+		v := timerOriginal{Mapping: x.mapping.portable(), Enabled: x.Enabled, Active: x.active, Schedule: *x.Schedule}
+		if x.original != nil {
+			v = *x.original
+		}
+		v.Version = 2
+		b, err := json.Marshal(v)
+		if err != nil || writeTimerFile(f.state, originalName(j), b, x.original != nil) != nil {
 			return "failed"
 		}
 	}
 	if code := j.check(r, time.Now()); code != "" {
 		return code
 	}
+	if s.checkPaths(j, f) != nil {
+		return "denied"
+	}
 	switch r.Action {
 	case "run_now":
 		// A queued/active oneshot uses the same service object as the timer.
 		// Acknowledge queue acceptance without waiting for payload completion.
-		if err = s.manage(ctx, "--no-block", "start", j.Service); err != nil {
+		if err = s.manage(ctx, j, f, "--no-block", "start", j.Service); err != nil || s.checkPaths(j, f) != nil {
 			return "uncertain"
 		}
 		return "applied"
@@ -339,14 +364,14 @@ func (s Systemd) Apply(ctx context.Context, j Job, r ctrl.Request) string {
 		}
 		m := pauseMarker{Since: time.Now().Unix(), Active: x.active}
 		if err = putTimerJSON(f.state, markerName(j), m); err == nil {
-			err = s.manage(ctx, "stop", j.Timer)
+			err = s.manage(ctx, j, f, "stop", j.Timer)
 		}
 	case "resume":
 		if !x.Paused {
 			return "applied"
 		}
 		if err = removeTimerFile(f.state, markerName(j)); err == nil && x.marker.Active {
-			err = s.manage(ctx, "start", j.Timer)
+			err = s.manage(ctx, j, f, "start", j.Timer)
 		}
 	case "reschedule":
 		b, e := overrideBytes(*r.Schedule)
@@ -354,7 +379,7 @@ func (s Systemd) Apply(ctx context.Context, j Job, r ctrl.Request) string {
 			return "denied"
 		}
 		if err = writeTimerFile(f.drop, overrideName, b, x.override != nil); err == nil {
-			err = s.manage(ctx, "daemon-reload")
+			err = s.manage(ctx, j, f, "daemon-reload")
 		}
 	}
 	if err != nil {
@@ -399,7 +424,7 @@ func (s Systemd) Restore(ctx context.Context, j Job) error {
 		return errors.New("timer has a pending transaction")
 	}
 	if x.active && !x.original.Active {
-		if err = s.manage(ctx, "stop", j.Timer); err != nil {
+		if err = s.manage(ctx, j, f, "stop", j.Timer); err != nil {
 			return err
 		}
 	}
@@ -409,7 +434,7 @@ func (s Systemd) Restore(ctx context.Context, j Job) error {
 		}
 	}
 	if x.override != nil || x.stale {
-		if err = s.manage(ctx, "daemon-reload"); err != nil {
+		if err = s.manage(ctx, j, f, "daemon-reload"); err != nil {
 			return err
 		}
 	}
@@ -425,7 +450,7 @@ func (s Systemd) Restore(ctx context.Context, j Job) error {
 		return err
 	}
 	if x.original.Active && !after.active {
-		if err = s.manage(ctx, "start", j.Timer); err != nil {
+		if err = s.manage(ctx, j, f, "start", j.Timer); err != nil {
 			return err
 		}
 	}

@@ -266,7 +266,7 @@ func TestSystemdRejectsIncompatibleMappings(t *testing.T) {
 }
 
 func TestSystemdLocalPinsAndPolicy(t *testing.T) {
-	for _, which := range []string{"directory symlink", "unit symlink", "hard link", "writable parent", "foreign override", "new timer directive", "new service inode", "changed payload unit", "changed enabled state", "wrong owner"} {
+	for _, which := range []string{"directory symlink", "unit symlink", "hard link", "writable parent", "foreign override", "new timer directive", "changed payload unit", "changed enabled state", "wrong owner"} {
 		t.Run(which, func(t *testing.T) {
 			m := newTimerManager(t)
 			j := m.job
@@ -294,15 +294,6 @@ func TestSystemdLocalPinsAndPolicy(t *testing.T) {
 				err = os.WriteFile(filepath.Join(drop, overrideName), []byte("[Timer]\nUnit=other.service\n"), 0600)
 			case "new timer directive":
 				err = os.WriteFile(m.unitPath(j.Timer), []byte("[Timer]\nOnClockChange=yes\n"), 0644)
-			case "new service inode":
-				var b []byte
-				b, err = os.ReadFile(unit)
-				if err == nil {
-					err = os.Rename(unit, unit+".old")
-				}
-				if err == nil {
-					err = os.WriteFile(unit, b, 0644)
-				}
 			case "changed payload unit":
 				err = os.WriteFile(unit, []byte("[Service]\nExecStart=/usr/bin/false\n"), 0644)
 			case "changed enabled state":
