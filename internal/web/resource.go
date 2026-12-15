@@ -395,6 +395,21 @@ func (rs resource[T]) recordUpdateTx(tx *sql.Tx, d handlerDeps, old, item T, act
 	return nil
 }
 
+func recordRelatedUpdates[T validatable](tx *sql.Tx, rs resource[T], before []T) mutationEffects {
+	return func(d handlerDeps, actor string, events *[]webhook.Event) error {
+		for _, old := range before {
+			current, err := rs.repo.GetTx(tx, rs.id(old))
+			if err != nil {
+				return err
+			}
+			if err := rs.recordUpdateTx(tx, d, old, current, actor, events); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
 // updateEntity overwrites the row identified by rs.id(item), sets its custom
 // field values, and records the typed-field diff, atomically, then dispatches
 // the webhook event (if any) after commit. cf may be nil.

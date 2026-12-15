@@ -26,6 +26,7 @@ func legacyCatalogOptions(t testing.TB, db *sql.DB) []entityOption {
 	options = append(options, legacyRepositoryOptions(t, store.NewDomainRepo(db).List, "domain", func(v domain.Domain) (int64, string) { return v.ID, v.FQDN })...)
 	options = append(options, legacyRepositoryOptions(t, store.NewCertificateRepo(db).List, "certificate", func(v domain.Certificate) (int64, string) { return v.ID, v.Subject })...)
 	options = append(options, legacyRepositoryOptions(t, store.NewBackupRepo(db).List, "backup", func(v domain.Backup) (int64, string) { return v.ID, v.Source })...)
+	options = append(options, legacyRepositoryOptions(t, store.NewAutomationRepo(db).List, "automation", func(v domain.Automation) (int64, string) { return v.ID, v.Name })...)
 	options = append(options, legacyRepositoryOptions(t, store.NewHardwareRepo(db).List, "hardware", func(v domain.Hardware) (int64, string) { return v.ID, v.Name })...)
 	options = append(options, legacyRepositoryOptions(t, store.NewSubscriptionRepo(db).List, "subscription", func(v domain.Subscription) (int64, string) { return v.ID, v.Name })...)
 	options = append(options, legacyRepositoryOptions(t, store.NewAccountRepo(db).List, "account", func(v domain.Account) (int64, string) { return v.ID, v.Name })...)

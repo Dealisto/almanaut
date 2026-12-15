@@ -112,6 +112,7 @@ func New(cfg Config) http.Handler {
 	if nics == nil {
 		nics = store.NewNICRepo(cfg.DB)
 	}
+	automations := store.NewAutomationRepo(cfg.DB)
 	interfaces := store.NewInterfaceRepo(cfg.DB)
 	addresses := store.NewIPAddressRepo(cfg.DB)
 	ports := cfg.Ports
@@ -306,6 +307,8 @@ func New(cfg Config) http.Handler {
 		newItem:  domain.Port{OwnerType: "hardware"},
 		listTmpl: "ports.html", formTmpl: "port_form.html",
 	}
+	automationRS := automationResource(automations, hosts)
+	hostRS.captureEffects = hostAutomationEffects(automations, automationRS)
 	portRS.captureEffects = portConnectionEffects(ports, portRS)
 	nicRS.captureEffects = nicPortEffects(ports, portRS)
 	resources := []mountable{
@@ -473,6 +476,7 @@ func New(cfg Config) http.Handler {
 			newItem:  domain.Backup{},
 			listTmpl: "backups.html", formTmpl: "backup_form.html",
 		},
+		automationRS,
 		resource[domain.Hardware]{
 			name: "hardware", sing: "hardware", title: "Hardware", heading: "Hardware",
 			search: []string{"e.name", "e.kind", "e.manufacturer", "e.model", "e.serial", "e.location", "e.status", "e.notes"},
@@ -888,7 +892,7 @@ func New(cfg Config) http.Handler {
 
 	repos := entityRepos{
 		hosts: hosts, services: services, networks: networks,
-		domains: domains, certificates: certificates, backups: backups,
+		domains: domains, certificates: certificates, backups: backups, automations: automations,
 		hardware: hardware, subscriptions: subscriptions, accounts: accounts,
 		vlans:        vlans,
 		reservations: reservations,

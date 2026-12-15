@@ -20,6 +20,9 @@ func TestMetricsEndpoint(t *testing.T) {
 	if _, err := hosts.Create(domain.Host{Name: "down-1", Type: "vm", Status: "down"}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
+	if _, err := store.NewAutomationRepo(db).Create(domain.Automation{Name: "Index refresh", SchedulerKind: "cron"}); err != nil {
+		t.Fatal(err)
+	}
 	soon := time.Now().Add(5 * 24 * time.Hour).Format("2006-01-02")
 	if _, err := store.NewCertificateRepo(db).Create(domain.Certificate{Subject: "x", ExpiresOn: soon}); err != nil {
 		t.Fatalf("create cert: %v", err)
@@ -38,6 +41,7 @@ func TestMetricsEndpoint(t *testing.T) {
 		"# TYPE almanaut_entities_total gauge",
 		`almanaut_entities_total{type="host"} 2`,
 		`almanaut_entities_total{type="account"} 0`,
+		`almanaut_entities_total{type="automation"} 1`,
 		"# TYPE almanaut_hosts_down_total gauge",
 		"almanaut_hosts_down_total 1",
 		"almanaut_certificates_expiring_total 1",

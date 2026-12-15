@@ -16,7 +16,7 @@ import (
 // checks the spec includes it — with no per-entity spec code.
 var everyEntityBase = []string{
 	"/api/hosts", "/api/services", "/api/networks", "/api/domains",
-	"/api/certificates", "/api/backups", "/api/hardware", "/api/subscriptions",
+	"/api/certificates", "/api/backups", "/api/automations", "/api/hardware", "/api/subscriptions",
 	"/api/accounts", "/api/sites", "/api/locations", "/api/racks",
 	"/api/contacts", "/api/vlans", "/api/reservations",
 	"/api/nics", "/api/ports", "/api/interfaces", "/api/ip-addresses",

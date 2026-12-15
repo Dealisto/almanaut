@@ -94,7 +94,9 @@ func TestTagLabelsMatchCatalogAcrossAllEntityTypes(t *testing.T) {
 func seedCatalogLabelFixtures(t *testing.T, db *sql.DB) {
 	t.Helper()
 	snapshot := store.Snapshot{
-		Version:       1,
+		Version:       5,
+		HostTypes:     domain.DefaultHostTypes(),
+		Automations:   []domain.Automation{{ID: 1, Name: "Refresh indexes", SchedulerKind: "systemd"}},
 		Interfaces:    []domain.NetworkInterface{{ID: 1, OwnerType: "host", OwnerID: 1, Name: "eth0", Kind: "physical", Enabled: true}},
 		IPAddresses:   []domain.IPAddress{{ID: 1, Address: "192.0.2.1/24", InterfaceID: 1, Status: "active"}},
 		Hosts:         []domain.Host{{ID: 1, Name: "Owner <&>", Type: "physical"}},

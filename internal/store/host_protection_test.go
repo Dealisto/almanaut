@@ -93,7 +93,7 @@ func TestHostProtectionYAMLRoundTripAndLegacyImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if snapshot.Version != 4 {
+	if snapshot.Version != snapshotVersion {
 		t.Fatalf("export version = %d", snapshot.Version)
 	}
 	raw, err := yaml.Marshal(snapshot)
