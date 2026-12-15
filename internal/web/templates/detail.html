@@ -30,7 +30,7 @@
   {{if .EnabledDrift}}<p class="notice">The host and inventory disagree about whether the timer is enabled.</p>{{end}}
   {{if and .ControlAvailable currentUser isAdmin}}<div class="automation-actions">
     {{if .Paired}}
-      {{if .PausedSince}}<a class="btn" href="{{$.ListURL}}/{{$.EntityID}}/control?action=resume">Resume</a>{{else}}<a class="btn" href="{{$.ListURL}}/{{$.EntityID}}/control?action=pause">Pause</a>{{end}}
+      {{if not .Awaiting}}{{if .PausedSince}}<a class="btn" href="{{$.ListURL}}/{{$.EntityID}}/control?action=resume">Resume</a>{{else}}<a class="btn" href="{{$.ListURL}}/{{$.EntityID}}/control?action=pause">Pause</a>{{end}}{{end}}
       <a class="btn" href="{{$.ListURL}}/{{$.EntityID}}/control?action=run_now">Run now</a>
       <a class="btn" href="{{$.ListURL}}/{{$.EntityID}}/control?action=reschedule">Change schedule</a>
       <a class="text-link" href="{{$.ListURL}}/{{$.EntityID}}/control">Timer control {{icon "arrow"}}</a>

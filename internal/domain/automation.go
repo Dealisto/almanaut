@@ -21,12 +21,13 @@ type Automation struct {
 	ExpectedIntervalMinutes int64  `yaml:"expected_interval_minutes" json:"expected_interval_minutes"`
 	AlertsEnabled           bool   `yaml:"alerts_enabled" json:"alerts_enabled"`
 
-	RetainedPause   RetainedAutomationPause `yaml:"-" json:"-"`
-	PauseObservedAt int64                   `yaml:"-" json:"-"`
-	PausedSince     int64                   `yaml:"-" json:"-"`
-	PausedBy        string                  `yaml:"-" json:"-"`
-	RunState        string                  `yaml:"-" json:"-"` // derived for inventory lists
-	LastRunAt       string                  `yaml:"-" json:"-"`
+	PauseNeedsObservation bool                    `yaml:"-" json:"-"`
+	RetainedPause         RetainedAutomationPause `yaml:"-" json:"-"`
+	PauseObservedAt       int64                   `yaml:"-" json:"-"`
+	PausedSince           int64                   `yaml:"-" json:"-"`
+	PausedBy              string                  `yaml:"-" json:"-"`
+	RunState              string                  `yaml:"-" json:"-"` // derived for inventory lists
+	LastRunAt             string                  `yaml:"-" json:"-"`
 
 	// MonitoringSince is the start of the current monitoring policy in UTC.
 	MonitoringSince string `yaml:"-" json:"-"`

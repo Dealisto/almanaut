@@ -11,7 +11,7 @@ import (
 
 // The read and write paths share the same observation and policy predicate.
 // A poll without evidence updates last_poll alone and cannot resolve silence.
-const silentPausedHelpers = ` FROM automation_control_pauses p JOIN automations a ON a.id=p.automation_id
+const silentPausedHelpers = ` FROM automation_last_known_pauses p JOIN automations a ON a.id=p.automation_id
 	WHERE a.enabled AND a.alerts_enabled AND p.observed_at<?`
 
 func PendingSilentHelpers(ctx context.Context, db *sql.DB, channel, destination string, now time.Time) ([]int64, error) {

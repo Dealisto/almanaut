@@ -72,7 +72,7 @@ func AutomationControlSnapshot(ctx context.Context, db *sql.DB, id int64, now ti
 	return s, rows.Err()
 }
 
-const displayPauseColumns = "since,actor,observed_at,retained_grant_id,retained_since,retained_actor,retained_observed_at,retained_target,retained_host"
+const displayPauseColumns = "since,actor,observed_at,needs_observation,retained_grant_id,retained_since,retained_actor,retained_observed_at,retained_target,retained_host"
 
 // AutomationDetailSnapshot reads inventory, run evidence and observed timer state
 // in one snapshot. Request history and credentials are outside the detail view.
@@ -103,7 +103,7 @@ func readAutomationObservation(ctx context.Context, db *sql.DB, tx *sql.Tx, id i
 	var observation string
 	err = tx.QueryRowContext(ctx, `SELECT g.id,g.target,g.last_poll,g.observed_at,g.observation,g.needs_observation,coalesce(p.actor,'unknown (host)'),
 		EXISTS(SELECT 1 FROM automation_protected_grants WHERE id=g.id)
-		FROM automation_control_grants g LEFT JOIN automation_control_pauses p ON p.automation_id=g.automation_id
+		FROM automation_control_grants g LEFT JOIN automation_last_known_pauses p ON p.automation_id=g.automation_id
 		WHERE g.automation_id=?`, id).Scan(&s.PairingID, &s.Target, &s.LastPoll, &s.ObservedAt, &observation, &s.NeedsObservation, &s.PausedBy, &s.RequiresDetachAcknowledgement)
 	if err == sql.ErrNoRows {
 		return s, nil
@@ -134,11 +134,13 @@ func AutomationPagePauses(ctx context.Context, tx *sql.Tx, ids []int64, items []
 		for rows.Next() {
 			var id, since, observedAt int64
 			var actor string
+			var needsObservation bool
 			var retained domain.RetainedAutomationPause
-			if err := rows.Scan(&id, &since, &actor, &observedAt, &retained.PairingID, &retained.Since, &retained.Actor, &retained.ObservedAt, &retained.Target, &retained.Host); err != nil {
+			if err := rows.Scan(&id, &since, &actor, &observedAt, &needsObservation, &retained.PairingID, &retained.Since, &retained.Actor, &retained.ObservedAt, &retained.Target, &retained.Host); err != nil {
 				return err
 			}
 			i := index[id]
+			items[i].PauseNeedsObservation = needsObservation
 			items[i].RetainedPause = retained
 			items[i].PausedSince, items[i].PausedBy, items[i].PauseObservedAt = since, actor, observedAt
 		}
@@ -174,7 +176,7 @@ func AutomationPauseIDs(ctx context.Context, db *sql.DB) (map[int64]bool, error)
 func (r *AutomationRepo) LoadPause(a *domain.Automation) error {
 	retained := &a.RetainedPause
 	err := r.db.QueryRow("SELECT "+displayPauseColumns+" FROM automation_display_pauses WHERE automation_id=?", a.ID).
-		Scan(&a.PausedSince, &a.PausedBy, &a.PauseObservedAt, &retained.PairingID, &retained.Since, &retained.Actor, &retained.ObservedAt, &retained.Target, &retained.Host)
+		Scan(&a.PausedSince, &a.PausedBy, &a.PauseObservedAt, &a.PauseNeedsObservation, &retained.PairingID, &retained.Since, &retained.Actor, &retained.ObservedAt, &retained.Target, &retained.Host)
 	if err == sql.ErrNoRows {
 		return nil
 	}

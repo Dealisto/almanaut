@@ -354,6 +354,7 @@ func automationAttentionGroups(ctx context.Context, cat entityCatalog, controlEn
 	const checksURL = "/checks#automation-health"
 	failed := attentionGroup{Title: "Failed automations", MoreURL: checksURL, Severity: "crit"}
 	late := attentionGroup{Title: "Late automations", MoreURL: checksURL, Severity: "warn"}
+	silent := attentionGroup{Title: "Silent automation helpers", MoreURL: checksURL, Severity: "warn"}
 	for _, issue := range issues {
 		item := attentionItem{Label: issue.Name, URL: cat.path("automation", issue.ID)}
 		switch issue.State {
@@ -361,10 +362,13 @@ func automationAttentionGroups(ctx context.Context, cat entityCatalog, controlEn
 			failed.Items = append(failed.Items, item)
 		case "late":
 			late.Items = append(late.Items, item)
+		case "silent":
+			item.Label += " · Paused, not confirmed since " + controlTime(issue.ObservedAt)
+			silent.Items = append(silent.Items, item)
 		}
 	}
 	var groups []attentionGroup
-	for _, group := range []attentionGroup{failed, late} {
+	for _, group := range []attentionGroup{failed, late, silent} {
 		if len(group.Items) > 0 {
 			groups = append(groups, group)
 		}
