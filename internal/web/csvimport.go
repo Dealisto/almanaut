@@ -209,7 +209,7 @@ func (rs resource[T]) importCSVContext(ctx context.Context, d handlerDeps, r io.
 		return 0, 0, nil, err
 	}
 	d.webhooks.Dispatch(events...)
-	return created, updated, nil, nil
+	return created, updated, nil, rs.finishScriptCleanup(ctx, d.db)
 }
 
 // csvReadError keeps malformed input separate from transport/storage failures.

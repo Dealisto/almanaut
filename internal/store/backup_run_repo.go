@@ -76,7 +76,11 @@ func (r *BackupRunRepo) RecordAutomationTx(tx *sql.Tx, run domain.BackupRun, now
 	if err != nil {
 		return run, RunDuplicate, &ConstraintError{Reason: err.Error()}
 	}
-	return automationRuns.record(tx, run.AutomationID, run, now)
+	stored, disposition, err := automationRuns.record(tx, run.AutomationID, run, now)
+	if err == nil && disposition != RunDuplicate && stored.Status != "running" {
+		err = countAutomationFailureTx(tx, stored)
+	}
+	return stored, disposition, err
 }
 
 func (t runTable) record(tx *sql.Tx, ownerID int64, run domain.BackupRun, now time.Time) (domain.BackupRun, RunDisposition, error) {
@@ -141,7 +145,7 @@ func (t runTable) reconcile(tx *sql.Tx, stored, incoming domain.BackupRun, now t
 		}
 		if stored.Status == "running" && incoming.Status != "running" && incoming.StartedAt <= incoming.CompletedAt {
 			incoming.ReceivedAt = now.UTC().Format(time.RFC3339Nano)
-			_, err := tx.Exec(`UPDATE automation_runs SET status=?,completed_at=?,received_at=? WHERE id=?`, incoming.Status, incoming.CompletedAt, incoming.ReceivedAt, stored.ID)
+			_, err := tx.Exec(`UPDATE automation_runs SET status=?,completed_at=?,received_at=?,in_alert_period=1 WHERE id=?`, incoming.Status, incoming.CompletedAt, incoming.ReceivedAt, stored.ID)
 			return incoming, RunCompleted, err
 		}
 	}

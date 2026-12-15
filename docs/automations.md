@@ -20,6 +20,10 @@ The endpoint accepts up to 64 KiB of UTF-8 text. A successful upload returns 204
 
 Inventory export, search, history, notifications and webhooks exclude copies. A full database backup includes the copy and its hashed credential. Inventory replacement, deleting the automation or changing its host or documented script path revokes access and removes the stored copy. Almanaut never reads the documented path and has no editor for script code.
 
+Almanaut enables SQLite secure deletion on every pooled connection. Disabling or replacing a copy, changing its identity, deleting its host or automation, and replacing inventory commit the change before truncating the write-ahead log (WAL). New readers immediately see the committed state. An existing read transaction can still see its original snapshot and prevent truncation. A pending-cleanup response means the inventory or script change committed. Check **Scheduled tasks → Private script database cleanup** before repeating it.
+
+The cleanup task runs at startup and retries every minute. An administrator can also run it from Scheduled tasks after a long reader or writer finishes. The first pass after migration 0059 rebuilds the live database with `VACUUM` to remove remnants retired by older versions. Allow temporary free space for a full database rebuild. Completion covers the current SQLite database file and its WAL. Earlier database copies, pre-migration backups, filesystem snapshots and storage-level remnants are outside that guarantee and follow their own retention policy.
+
 ## Control a systemd timer
 
 Host control is disabled by default. Enable it with `ALMANAUT_AUTOMATION_CONTROL=true`, then open the systemd automation as an administrator and pair it with the target ID provisioned on its host. Store the one-time polling credential in the configured private token file. Each credential belongs to one automation. Cron and Proxmox jobs support tracking only. [Host setup, supported timers and offline recovery](automation-control-host.md)

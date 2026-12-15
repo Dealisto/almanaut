@@ -82,7 +82,7 @@ func Open(dbPath string) (*sql.DB, error) {
 		}
 		filename = (&url.URL{Scheme: "file", Path: path}).String()
 	}
-	dsn := filename + "?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate"
+	dsn := filename + "?_pragma=journal_mode(WAL)&_pragma=secure_delete(ON)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)

@@ -124,3 +124,44 @@ printf %s "$HTTP_STATUS"
 	run("0")
 	run("37")
 }
+
+func TestPayloadReceivesOriginalExportedVariables(t *testing.T) {
+	for _, reporting := range []string{"enabled", "unavailable", "unset"} {
+		t.Run(reporting, func(t *testing.T) {
+			dir := t.TempDir()
+			switch reporting {
+			case "enabled":
+				t.Setenv("ALMANAUT_REPORT_DIR", dir)
+			case "unavailable":
+				t.Setenv("ALMANAUT_REPORT_DIR", filepath.Join(dir, "missing"))
+			case "unset":
+				t.Setenv("ALMANAUT_REPORT_DIR", "")
+				if err := os.Unsetenv("ALMANAUT_REPORT_DIR"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// Exercise all names used for bookkeeping, including those that
+			// only the report writer needs. Include whitespace and empty values.
+			for name, value := range map[string]string{
+				"run_id": "original id", "started": "original\nstart", "tmp": "original temporary name",
+				"completed": "", "status": "original status", "result": "original result",
+				"queue_report":    "caller variable",
+				"ALMANAUT_RUN_ID": "reserved by caller", "ALMANAUT_REPORT_STARTED": "also exported",
+			} {
+				t.Setenv(name, value)
+			}
+			args := []string{"sh", "-c", `printf '%s\0' "$run_id" "$started" "$tmp" "$completed" "$status" "$result" "$queue_report" "$ALMANAUT_RUN_ID" "$ALMANAUT_REPORT_STARTED" "${ALMANAUT_REPORT_DIR+present}" "$ALMANAUT_REPORT_DIR" "$@"`, "payload", "", "two words", "*", "-x"}
+			want, err := exec.CommandContext(t.Context(), args[0], args[1:]...).Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := exec.CommandContext(t.Context(), "./run-with-report", args...).Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != string(want) {
+				t.Fatalf("wrapped payload received different exports or arguments with reporting %s", reporting)
+			}
+		})
+	}
+}
