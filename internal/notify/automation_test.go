@@ -549,3 +549,82 @@ func TestAutomationFailureSummaryPerAutomation(t *testing.T) {
 		}
 	}
 }
+
+func TestKnownFailureDestinationStartsNewMonitoringPeriodsAtZero(t *testing.T) {
+	for _, change := range []string{"new automation", "host", "enabled", "alerts", "interval"} {
+		t.Run(change, func(t *testing.T) {
+			f := newAutomationFixture(t)
+			sender := &fakeSender{}
+			channel := NewAutomationChannel("ntfy", "existing", sender)
+			checkAutomationPass(t, f.notifier(channel))
+			repo := store.NewAutomationRepo(f.db)
+			job, err := repo.Get(f.id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch change {
+			case "new automation":
+				job.Name = "new job"
+				f.id, err = repo.Create(job)
+			case "host":
+				host, e := store.NewHostRepo(f.db).Create(domain.Host{Name: "other", Type: "physical"})
+				if e != nil {
+					t.Fatal(e)
+				}
+				job.HostID = &host
+			case "enabled", "alerts":
+				if change == "enabled" {
+					job.Enabled = false
+				} else {
+					job.AlertsEnabled = false
+				}
+				if err := repo.Update(job); err != nil {
+					t.Fatal(err)
+				}
+				job.Enabled, job.AlertsEnabled = true, true
+			case "interval":
+				job.ExpectedIntervalMinutes++
+			}
+			if change != "new automation" {
+				err = repo.Update(job)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.now = f.now.Add(time.Second)
+			f.report(t, "failure", "failed", f.now)
+			f.now = f.now.Add(time.Second)
+			f.report(t, "recovery", "success", f.now)
+			checkAutomationPass(t, f.notifier(channel))
+			checkAutomationPass(t, f.notifier(channel))
+			if len(sender.sent) != 1 || !strings.Contains(sender.sent[0].Body, "1 failure episode") {
+				t.Fatalf("known destination after %s: want one recovered failure, got %v", change, sender.sent)
+			}
+			rotated := &fakeSender{}
+			checkAutomationPass(t, f.notifier(NewAutomationChannel("ntfy", "new-url", rotated)))
+			if len(rotated.sent) != 0 {
+				t.Fatalf("new URL replayed past failures: %v", rotated.sent)
+			}
+		})
+	}
+}
+
+func TestFirstFailureDestinationBaselinesAllExistingAutomations(t *testing.T) {
+	f := newAutomationFixture(t)
+	original := f.id
+	other, err := store.NewAutomationRepo(f.db).Create(domain.Automation{Name: "second", SchedulerKind: "cron", Enabled: true, AlertsEnabled: true, ExpectedIntervalMinutes: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{original, other} {
+		f.id = id
+		f.report(t, "failure", "failed", f.now)
+		f.now = f.now.Add(time.Second)
+		f.report(t, "recovery", "success", f.now)
+	}
+	sender := &fakeSender{}
+	checkAutomationPass(t, f.notifier(NewAutomationChannel("ntfy", "rotated", sender)))
+	if len(sender.sent) != 0 {
+		t.Fatal("new destination replayed history", sender.sent)
+	}
+}

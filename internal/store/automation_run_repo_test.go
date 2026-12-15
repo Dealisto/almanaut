@@ -229,6 +229,10 @@ func TestAutomationFailureUpgradePreservesUnresolvedReceipts(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2025, 1, 4, 0, 0, 0, 0, time.UTC)
+	var destinations int
+	if err := db.QueryRow("SELECT count(*) FROM automation_failure_destinations").Scan(&destinations); err != nil || destinations != 2 {
+		t.Fatalf("known destinations after upgrade: %d, error %v", destinations, err)
+	}
 	for _, channel := range []struct {
 		name, destination string
 		pending           int
