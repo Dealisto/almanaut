@@ -161,11 +161,7 @@ func calendarWindowClear(v ctrl.Schedule, base, end time.Time) bool {
 // Stage file contents before publishing. Recheck after each directory fsync,
 // including immediately before submitting the manager operation. A late policy
 // refusal reverses the renames while the original files are still available.
-func (s Systemd) applyWithDeadline(ctx context.Context, j Job, r ctrl.Request, f *timerFiles, x inspectedTimer) string {
-	v := r.Schedule
-	if r.Action == "resume" {
-		v = x.override
-	}
+func (s Systemd) applyTimerChange(ctx context.Context, j Job, r ctrl.Request, f *timerFiles, x inspectedTimer) string {
 	check := func() string {
 		if err := s.checkPaths(j, f); err != nil {
 			return "denied"
@@ -182,8 +178,19 @@ func (s Systemd) applyWithDeadline(ctx context.Context, j Job, r ctrl.Request, f
 			(x.active && timer.active != "active") || (!x.active && timer.active != "inactive") {
 			return "busy"
 		}
-		if !s.safeFirstDeadline(ctx, j, x, *v) {
-			return ctrl.ScheduleTooSoon
+		if r.Action == "reschedule" {
+			if x.Paused {
+				// The inactive timer cannot arm on reload while its condition is blocked.
+				marker, err := readTimerJSON[pauseMarker](f, markerName(j))
+				if err != nil || marker == nil || *marker != *x.marker {
+					return "denied"
+				}
+				if r.Schedule.Kind == "interval" && r.Schedule.Minutes*60 < j.CooldownSeconds {
+					return ctrl.ScheduleTooSoon
+				}
+			} else if !s.safeFirstDeadline(ctx, j, x, *r.Schedule) {
+				return ctrl.ScheduleTooSoon
+			}
 		}
 		if ctx.Err() != nil {
 			return "failed"
@@ -215,7 +222,7 @@ func (s Systemd) applyWithDeadline(ctx context.Context, j Job, r ctrl.Request, f
 	var content []byte
 	if r.Action == "reschedule" {
 		var err error
-		content, err = overrideBytes(*v)
+		content, err = overrideBytes(*r.Schedule)
 		if err != nil {
 			return "denied"
 		}

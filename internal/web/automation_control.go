@@ -88,7 +88,7 @@ type controlForm struct {
 
 var controlForms = []controlForm{
 	{Action: "pause", Label: "Pause", Confirmation: "Stop future timer activations, including after reboot."},
-	{Action: "resume", Label: "Resume", Confirmation: "Reactivate the timer. A Persistent calendar timer may immediately trigger a missed run."},
+	{Action: "resume", Label: "Resume", Confirmation: "If the timer was active before the pause, resuming reactivates it and the job may run immediately. A persistent calendar timer can catch up on a missed run."},
 	{Action: "run_now", Label: "Run now", Confirmation: "Start the mapped service once if it is idle."},
 	{Action: "reschedule", Label: "Change schedule", Confirmation: "Replace the timer schedule with the selected schedule."},
 }

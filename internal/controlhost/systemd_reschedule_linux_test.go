@@ -1,10 +1,12 @@
 package controlhost
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -54,6 +56,69 @@ func calendarAt(when time.Time, kind string) ctrl.Schedule {
 		s.Weekdays = []int{(int(when.Weekday())+6)%7 + 1}
 	}
 	return s
+}
+
+func TestSystemdResumeAfterTenDayPause(t *testing.T) {
+	for _, kind := range []string{"daily", "weekly", "interval"} {
+		for _, persistent := range []bool{false, true} {
+			for _, reboot := range []bool{false, true} {
+				for _, whilePaused := range []bool{false, true} {
+					name := fmt.Sprintf("%s/persistent=%t/reboot=%t/rescheduleWhilePaused=%t", kind, persistent, reboot, whilePaused)
+					t.Run(name, func(t *testing.T) {
+						checkResumeAfterPause(t, kind, persistent, reboot, whilePaused)
+					})
+				}
+			}
+		}
+	}
+}
+
+func checkResumeAfterPause(t *testing.T, kind string, persistent, reboot, whilePaused bool) {
+	t.Helper()
+	m := newTimerManager(t)
+	m.job.Actions = []string{"reschedule", "pause", "resume"}
+	now, ticks, _ := fixtureDeadlineClock()
+	m.s.deadlineClock = func() (time.Time, uint64, error) { return now, ticks, nil }
+	scheduleHistory(t, m, now, time.Minute, time.Minute)
+	m.put(m.job.Timer, "Timer", "Persistent", "b", persistent)
+	if persistent {
+		timerStamp(t, m, now.Add(-time.Minute))
+	}
+	v := calendarAt(now.Add(3*time.Hour), kind)
+	if kind == "interval" {
+		v = ctrl.Schedule{Kind: kind, Minutes: 15}
+	}
+	if !whilePaused {
+		m.apply(t, "reschedule", &v, "applied")
+	}
+	m.apply(t, "pause", nil, "applied")
+	paused := m.observe(t)
+	const pause = 10 * 24 * time.Hour
+	now = now.Add(pause)
+	ticks += uint64(pause.Microseconds())
+	if reboot {
+		ticks = uint64(time.Minute.Microseconds())
+		m.put(m.job.Timer, "Unit", "InactiveExitTimestamp", "t", 0)
+		m.put(m.job.Timer, "Unit", "InactiveExitTimestampMonotonic", "t", 0)
+		m.put(m.job.Service, "Unit", "InactiveExitTimestampMonotonic", "t", 0)
+		m.reload()
+	}
+	if whilePaused {
+		m.apply(t, "reschedule", &v, "applied")
+	}
+	want := []string{"daemon-reload", "stop report.timer"}
+	if whilePaused {
+		want = []string{"stop report.timer", "daemon-reload"}
+	}
+	o := m.observe(t)
+	if !slices.Equal(m.changes, want) || !o.Paused || o.PausedSince != paused.PausedSince || o.NextAt != 0 || o.Running || !sameSchedule(*o.Schedule, v) {
+		t.Fatalf("before resume: %+v, commands %v", o, m.changes)
+	}
+	m.apply(t, "resume", nil, "applied")
+	m.apply(t, "resume", nil, "applied")
+	if o = m.observe(t); o.Paused || !o.Enabled || !sameSchedule(*o.Schedule, v) || !slices.Equal(m.changes, append(want, "start report.timer")) {
+		t.Fatalf("after resume: %+v, commands %v", o, m.changes)
+	}
 }
 
 func TestSystemdRescheduleProtectsFirstDeadline(t *testing.T) {
@@ -217,9 +282,6 @@ func TestSystemdRechecksDeadlineAtPublicationAndReload(t *testing.T) {
 				case "baseline fsync":
 					_, err := os.Stat(baseline)
 					delayed = err == nil
-				case "resume marker fsync":
-					_, err := os.Stat(marker)
-					delayed = errors.Is(err, os.ErrNotExist)
 				default:
 					b, _ := os.ReadFile(override)
 					want, _ := overrideBytes(v)
@@ -235,7 +297,14 @@ func TestSystemdRechecksDeadlineAtPublicationAndReload(t *testing.T) {
 				return now, mono, nil
 			}
 			if action == "resume" {
-				m.apply(t, action, nil, "schedule_too_soon")
+				m.s.command = func(ctx context.Context, bin string, args ...string) ([]byte, error) {
+					if _, err := os.Stat(marker); errors.Is(err, os.ErrNotExist) {
+						delayed = true
+						m.put(j.Service, "Unit", "Job", "(uo)", []any{12, "/org/freedesktop/systemd1/job/12"})
+					}
+					return m.run(ctx, bin, args...)
+				}
+				m.apply(t, action, nil, "busy")
 			} else {
 				m.apply(t, action, &v, "schedule_too_soon")
 			}

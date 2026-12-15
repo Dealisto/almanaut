@@ -129,7 +129,7 @@ func TestAutomationControlBrowserAndPoll(t *testing.T) {
 		t.Fatal("expected only credential digest", err)
 	}
 	page := get(admin, path+"?action=resume").Body.String()
-	if strings.Contains(page, token) || !strings.Contains(page, "Helper offline") || !strings.Contains(page, "Persistent calendar timer") {
+	if strings.Contains(page, token) || !strings.Contains(page, "Helper offline") || !strings.Contains(page, "the job may run immediately") {
 		t.Fatal("unexpected paired page")
 	}
 
