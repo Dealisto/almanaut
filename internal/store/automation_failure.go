@@ -56,17 +56,31 @@ type AutomationFailureDelivery struct {
 }
 
 func ReserveAutomationFailureTx(ctx context.Context, tx *sql.Tx, k AutomationAlertKey, destination string, now time.Time) (AutomationFailureDelivery, error) {
-	// First observation starts at the current count, leaving just the open
-	// episode pending. Starts do not close an episode, even when all retained
-	// reports are starts and the last terminal outcome was pruned.
-	_, err := tx.ExecContext(ctx, `INSERT INTO automation_failure_deliveries(automation_id,channel,destination,delivered,lease_until)
-		SELECT a.id,?2,?3,a.failure_episodes - coalesce((
-			SELECT status='failed' FROM automation_runs WHERE automation_id=a.id AND in_alert_period AND status!='running'
-			ORDER BY event_at DESC,id DESC LIMIT 1
-		),a.pruned_run_failed),0 FROM automations a
-		WHERE a.id=?1 AND a.enabled AND a.alerts_enabled AND NOT EXISTS (
-			SELECT 1 FROM automation_failure_deliveries WHERE automation_id=a.id AND channel=?2 AND destination=?3
-		)`, k.AutomationID, k.Channel, destination)
+	// Register a destination and baseline all its current jobs in the same
+	// transaction. Jobs added or re-armed after this point start at zero.
+	registration, err := tx.ExecContext(ctx, `INSERT INTO automation_failure_destinations(channel,destination)
+		VALUES (?,?) ON CONFLICT DO NOTHING`, k.Channel, destination)
+	if err != nil {
+		return AutomationFailureDelivery{}, err
+	}
+	registered, err := registration.RowsAffected()
+	if err != nil {
+		return AutomationFailureDelivery{}, err
+	}
+	if registered != 0 {
+		// Leave the current open episode pending, even if the last terminal
+		// report was pruned. Intervening starts do not close a failure.
+		_, err = tx.ExecContext(ctx, `INSERT INTO automation_failure_deliveries(automation_id,channel,destination,delivered,lease_until)
+			SELECT a.id,?,?,a.failure_episodes - coalesce((
+				SELECT status='failed' FROM automation_runs WHERE automation_id=a.id AND in_alert_period AND status!='running'
+				ORDER BY event_at DESC,id DESC LIMIT 1
+			),a.pruned_run_failed),0 FROM automations a WHERE a.enabled AND a.alerts_enabled
+			ON CONFLICT(automation_id,channel,destination) DO NOTHING`, k.Channel, destination)
+	} else {
+		_, err = tx.ExecContext(ctx, `INSERT INTO automation_failure_deliveries(automation_id,channel,destination,delivered,lease_until)
+			SELECT id,?,?,0,0 FROM automations WHERE id=? AND enabled AND alerts_enabled
+			ON CONFLICT(automation_id,channel,destination) DO NOTHING`, k.Channel, destination, k.AutomationID)
+	}
 	if err != nil {
 		return AutomationFailureDelivery{}, err
 	}

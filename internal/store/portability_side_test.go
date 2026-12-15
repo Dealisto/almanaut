@@ -15,10 +15,11 @@ import (
 // the reason. A table must be here, in inventoryTables, or in
 // derivedStateTables.
 var notInSnapshot = map[string]string{
-	"automation_control_grants":     "per-host credentials and observations; cascade on automation replacement",
-	"automation_control_requests":   "operational requests and receipts; cascade on pairing revocation",
-	"automation_failure_deliveries": "per-destination delivery cursors; cascade on automation replacement",
-	"automation_script_cleanup":     "instance-wide cleanup intent; survives inventory replacement",
+	"automation_control_grants":       "per-host credentials and observations; cascade on automation replacement",
+	"automation_control_requests":     "operational requests and receipts; cascade on pairing revocation",
+	"automation_failure_destinations": "instance-wide notification destination history; survives inventory replacement",
+	"automation_failure_deliveries":   "per-destination delivery cursors; cascade on automation replacement",
+	"automation_script_cleanup":       "instance-wide cleanup intent; survives inventory replacement",
 
 	"automation_retained_pauses":    "previous host pause evidence; blocks inventory replacement until manually cleared",
 	"automation_silence_deliveries": "per-destination silence receipts for a confirmed pause; cascade on revocation",
