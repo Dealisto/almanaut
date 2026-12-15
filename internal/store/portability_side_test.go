@@ -15,6 +15,7 @@ import (
 // the reason. A table must be here, in inventoryTables, or in
 // derivedStateTables.
 var notInSnapshot = map[string]string{
+	"automation_alerts":    "per-destination incident receipts; cascade with automation inventory replacement",
 	"health_rule_settings": "per-instance health policy; preserved across inventory imports",
 	"automation_scripts":   "private script copies and upload grants; cascade with automation replacement",
 	"backup_runs":          "operational run outcomes; cascade with backup inventory replacement",
