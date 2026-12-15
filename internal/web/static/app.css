@@ -218,6 +218,12 @@ form.stack textarea{min-height:110px;resize:vertical}
 /* Panels, badges and dashboard. */
 .automation-overview .panel-head h2{display:flex;align-items:center;gap:10px}
 .automation-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:16px;margin:16px 0}
+.automation-inventory th,.automation-inventory td{padding:12px 10px}
+.automation-inventory td{white-space:normal;overflow-wrap:anywhere}
+.automation-inventory td:nth-child(2){min-width:9rem;max-width:15rem}
+.automation-inventory .automation-time{display:block;min-width:7rem}
+.automation-inventory .time-relative{display:block}
+@media(max-width:700px){.automation-inventory table{min-width:50rem}}
 .automation-facts dt{color:var(--muted);font-size:12px}
 .automation-facts dd{margin:4px 0 0}
 .automation-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:16px}
