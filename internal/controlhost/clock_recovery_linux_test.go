@@ -72,7 +72,7 @@ func TestClockRecoveryFencesUnseenAndOldEnvelopes(t *testing.T) {
 	}
 	f.clock = f.clock.Add(2 * time.Minute)
 	genuine := f.request(2)
-	genuine.Epoch = epoch
+	genuine.ID = epoch + "." + genuine.ID
 	next = &genuine
 	if err := f.h.pass(t.Context()); err != nil {
 		t.Fatal(err)
@@ -88,7 +88,8 @@ func TestClockRecoveryFencesUnseenAndOldEnvelopes(t *testing.T) {
 	}
 	// A second correction must reject unseen requests saved after the first.
 	oldEpoch := f.request(3)
-	oldEpoch.Epoch = epoch
+	previousEpoch := epoch
+	oldEpoch.ID = epoch + "." + oldEpoch.ID
 	next = nil
 	f.clock = future
 	if err := f.h.pass(t.Context()); err != nil {
@@ -102,7 +103,7 @@ func TestClockRecoveryFencesUnseenAndOldEnvelopes(t *testing.T) {
 	if err := f.h.pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if epoch == oldEpoch.Epoch || len(f.units.applied) != 1 || f.state(t).lookup(oldEpoch.ID).Code != "denied" {
+	if epoch == previousEpoch || len(f.units.applied) != 1 || f.state(t).lookup(oldEpoch.ID).Code != "denied" {
 		t.Fatal("repeated recovery retained the old epoch")
 	}
 }

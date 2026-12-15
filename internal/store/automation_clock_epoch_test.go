@@ -23,7 +23,7 @@ func TestRecoveryEpochIsFrozenAtQueueTime(t *testing.T) {
 	if err != nil || previous.Request == nil {
 		t.Fatal("previous request", err)
 	}
-	if previous.Request.Epoch != "" {
+	if previous.Request.ID != request.RequestID {
 		t.Fatal("a pending request acquired the new epoch")
 	}
 	f.now = f.now.Add(3 * time.Minute)
@@ -35,7 +35,7 @@ func TestRecoveryEpochIsFrozenAtQueueTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	fresh, err := f.poll(recovered)
-	if err != nil || fresh.Request == nil || fresh.Request.Epoch != epoch {
+	if err != nil || fresh.Request == nil || fresh.Request.ID != epoch+"."+request.RequestID {
 		t.Fatal("fresh request did not acquire the observed epoch", err)
 	}
 }
