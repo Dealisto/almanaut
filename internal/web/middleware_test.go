@@ -41,6 +41,20 @@ func TestSecurityHeadersSet(t *testing.T) {
 	}
 }
 
+// On plain HTTP, browsers can omit Sec-Fetch-Site. The login form must
+// preserve its origin so the subsequent POST passes the origin check.
+func TestLoginFormReferrerPolicy(t *testing.T) {
+	srv := newTestServerAuthEnabled(t)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://inventory.test/login", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /login = %d, want 200", rec.Code)
+	}
+	if got := rec.Header().Values("Referrer-Policy"); len(got) != 1 || got[0] != "same-origin" {
+		t.Errorf("login Referrer-Policy = %q, want [same-origin]", got)
+	}
+}
+
 // Headers must be applied through the full middleware stack, including on the
 // unauthenticated /healthz endpoint.
 func TestSecurityHeadersWiredOnServer(t *testing.T) {

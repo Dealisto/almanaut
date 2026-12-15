@@ -25,7 +25,7 @@ UI. Export the inventory as YAML, or create and verify a complete database
 snapshot while the server runs; see the [backup guide](docs/export-import.md#complete-backups)
 for scheduled snapshots and the external configuration to preserve separately.
 
-> **Status:** stable — **v1.2.0** is the latest release recorded in this
+> **Status:** stable — **v1.2.1** is the latest release recorded in this
 > repository. This README and the guides describe the current source tree,
 > including changes under [Unreleased](CHANGELOG.md#unreleased). The `:dev`
 > image follows `master`; versioned images contain only their release's changes.

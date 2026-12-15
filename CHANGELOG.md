@@ -40,10 +40,15 @@ details are listed there.
   imports still accept versions 1 through 3. Older binaries reject the new
   format, so retain a pre-upgrade database backup for rollback.
 
+## [1.2.1] - 2026-12-15
+
+### Changed
+- Update the Go toolchain to 1.26.12 and refresh dependencies, including the
+  SQLite driver, HTTP router and password hashing library.
+
 ### Fixed
-- Preserve the request origin on same-origin HTTP form submissions so browser
-  login works on LAN addresses, while retaining cross-origin CSRF protection
-  and suppressing referrers sent to other origins.
+- Restore login and other same-origin form submissions over plain HTTP when
+  the browser omits Fetch Metadata headers ([#156](https://github.com/Dealisto/almanaut/issues/156)).
 
 ## [1.2.0] - 2026-11-27
 
@@ -636,7 +641,8 @@ capabilities that make up v1.0.
 - Versioned releases: pushing a `v*` tag publishes prebuilt binaries with
   checksums (goreleaser) and container tags `:X.Y.Z`, `:X.Y`, and `:latest`.
 
-[Unreleased]: https://github.com/Dealisto/almanaut/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Dealisto/almanaut/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/Dealisto/almanaut/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Dealisto/almanaut/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Dealisto/almanaut/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Dealisto/almanaut/compare/v1.0.2...v1.1.0
