@@ -26,6 +26,7 @@ type Automation struct {
 
 	// MonitoringSince is the start of the current monitoring policy in UTC.
 	MonitoringSince string `yaml:"-" json:"-"`
+	ResumedAt       string `yaml:"-" json:"-"` // server time of the last confirmed resume
 }
 
 var SchedulerKinds = []string{"systemd", "cron", "proxmox", "other"}

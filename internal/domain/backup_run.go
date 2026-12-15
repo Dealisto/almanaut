@@ -114,6 +114,11 @@ func AutomationRunHealth(a Automation, latest *BackupRun, now time.Time) (state,
 			event = latest.StartedAt
 		}
 		since, _ = time.Parse(time.RFC3339Nano, event)
+		// Keep the historical result visible while allowing a full interval
+		// for the first new report, even for delayed pre-resume events.
+		if resume, err := time.Parse(time.RFC3339Nano, a.ResumedAt); err == nil && since.Before(resume) {
+			since = resume
+		}
 	}
 	if a.Enabled && a.ExpectedIntervalMinutes > 0 && !since.IsZero() && now.Sub(since) > time.Duration(a.ExpectedIntervalMinutes)*time.Minute {
 		if latest == nil {

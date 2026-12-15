@@ -163,6 +163,15 @@ func AcceptControlPoll(ctx context.Context, db *sql.DB, hash string, p ctrl.Poll
 					return err
 				}
 			}
+			if !p.Observed.Paused {
+				// The previous raw observation survives an uncertain receipt.
+				// Only an accepted paused-to-active transition resets the clock.
+				if _, err := tx.ExecContext(ctx, `UPDATE automations SET resumed_at=?1, monitoring_since=?1
+					WHERE id=(SELECT automation_id FROM automation_control_grants WHERE id=?2
+					AND json_extract(nullif(observation,''),'$.paused')=1)`, now.UTC().Format(time.RFC3339Nano), grant); err != nil {
+					return err
+				}
+			}
 			b, err := json.Marshal(p.Observed)
 			if err != nil {
 				return err
