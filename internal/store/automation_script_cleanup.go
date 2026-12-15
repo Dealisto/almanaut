@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 )
@@ -31,12 +32,8 @@ func CleanupAutomationScripts(ctx context.Context, db *sql.DB) error {
 			return err
 		}
 	}
-	var busy, logPages, copied int
-	if err := db.QueryRowContext(ctx, "PRAGMA main.wal_checkpoint(TRUNCATE)").Scan(&busy, &logPages, &copied); err != nil {
+	if err := truncateScriptWAL(ctx, db); err != nil {
 		return err
-	}
-	if busy != 0 {
-		return errors.New("checkpoint blocked by a reader or writer")
 	}
 	// A retirement racing the checkpoint has its own, newer generation.
 	// Never acknowledge it on the strength of this checkpoint.
@@ -50,4 +47,36 @@ func CleanupAutomationScripts(ctx context.Context, db *sql.DB) error {
 		return errors.New("another script retirement committed during cleanup")
 	}
 	return err
+}
+
+// A TRUNCATE checkpoint can hold the writer lock while it waits for an old
+// reader. Yield that lock immediately and let the scheduled retry handle it.
+func truncateScriptWAL(ctx context.Context, db *sql.DB) error {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	var timeout int
+	if err := conn.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&timeout); err != nil {
+		return err
+	}
+	defer func() {
+		// Restore the caller's busy handler even if the pass was cancelled.
+		// Discard this connection if it cannot safely rejoin the pool.
+		if _, err := conn.ExecContext(context.WithoutCancel(ctx), fmt.Sprintf("PRAGMA busy_timeout=%d", timeout)); err != nil {
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		}
+	}()
+	if _, err := conn.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
+		return err
+	}
+	var busy, logPages, copied int
+	if err := conn.QueryRowContext(ctx, "PRAGMA main.wal_checkpoint(TRUNCATE)").Scan(&busy, &logPages, &copied); err != nil {
+		return err
+	}
+	if busy != 0 {
+		return errors.New("checkpoint blocked by a reader or writer")
+	}
+	return nil
 }
