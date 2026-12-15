@@ -59,11 +59,12 @@ type Config struct {
 	XenOrchestra xenOrchestraScanner
 	XOOpts       XenOrchestraOptions
 	// DiscoverySources replaces legacy engine configuration when non-nil.
-	SNMPSources      []SNMPSource
-	DiscoverySources []DiscoverySource
-	AuthEnabled      bool   // require login (main.go always sets this true; tests leave it false)
-	SecureCookies    bool   // force the Secure flag on cookies (TLS-terminating proxy)
-	Version          string // build version, surfaced at /version (defaults to "dev")
+	SNMPSources       []SNMPSource
+	DiscoverySources  []DiscoverySource
+	AutomationControl bool
+	AuthEnabled       bool   // require login (main.go always sets this true; tests leave it false)
+	SecureCookies     bool   // force the Secure flag on cookies (TLS-terminating proxy)
+	Version           string // build version, surfaced at /version (defaults to "dev")
 	// Webhooks receives entity-change events for outbound delivery. Nil defaults
 	// to a no-op dispatcher (webhooks disabled).
 	Webhooks webhook.Dispatcher
@@ -307,7 +308,7 @@ func New(cfg Config) http.Handler {
 		newItem:  domain.Port{OwnerType: "hardware"},
 		listTmpl: "ports.html", formTmpl: "port_form.html",
 	}
-	automationRS := automationResource(automations, hosts)
+	automationRS := automationResource(automations, hosts, cfg.AutomationControl && cfg.AuthEnabled)
 	hostRS.captureEffects = hostAutomationEffects(automations, automationRS)
 	portRS.captureEffects = portConnectionEffects(ports, portRS)
 	nicRS.captureEffects = nicPortEffects(ports, portRS)
@@ -950,6 +951,10 @@ func New(cfg Config) http.Handler {
 		if cfg.AuthEnabled {
 			r.Group(func(r chi.Router) {
 				r.Use(requireAdmin)
+				if cfg.AutomationControl {
+					r.Get("/automations/{id}/control", automationControlPage(db))
+					r.Post("/automations/{id}/control", automationControlPage(db))
+				}
 				r.Get("/automations/{id}/script", privateScript(db))
 				r.Post("/automations/{id}/script", privateScript(db))
 				r.Get("/users", listUsers(users))
@@ -1092,6 +1097,9 @@ func New(cfg Config) http.Handler {
 	})
 
 	if cfg.AuthEnabled {
+		if cfg.AutomationControl {
+			r.Post("/api/automation-control/poll", automationControlPoll(db))
+		}
 		r.Method(http.MethodPut, "/api/automations/{id}/script", limitBodyBytes(maxAutomationScript, uploadPrivateScript(db)))
 	}
 	// A reporter can submit evidence without inventory access. Even deployments

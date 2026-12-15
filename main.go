@@ -211,6 +211,7 @@ func main() {
 		SNMPSources:            webSNMP,
 		NetScan:                discovery.NewNetworkScanner(),
 		NetOpts:                web.NetDiscoveryOptions{Enabled: cfg.NetworkScanEnabled, DefaultSubnet: cfg.ScanSubnet},
+		AutomationControl:      cfg.AutomationControl,
 		AuthEnabled:            true,
 		SecureCookies:          cfg.SecureCookies,
 		Version:                version,
@@ -228,6 +229,12 @@ func main() {
 	// Do not put a typed nil in the optional backup interface.
 	if databaseBackups != nil {
 		webConfig.DatabaseBackups = databaseBackups
+	}
+	if cfg.AutomationControl {
+		runner.Register(job.Definition{
+			Name: "automation-control-expiry", Title: "Expire automation control requests", Interval: time.Minute,
+			Run: func(ctx context.Context) error { return store.ExpireAutomationControl(ctx, db) },
+		})
 	}
 	handler := web.New(webConfig)
 	srv := &http.Server{
@@ -268,6 +275,7 @@ func main() {
 	// Register notification jobs when at least one destination is configured.
 	if len(senders) > 0 {
 		automationAlerts := notify.NewAutomationNotifier(db, channels)
+		automationAlerts.ControlEnabled = cfg.AutomationControl
 		runner.Register(job.Definition{
 			Name:     "automation-alerts",
 			Title:    "Automation alerts",

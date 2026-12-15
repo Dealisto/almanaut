@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Dealisto/almanaut/internal/domain"
@@ -25,9 +26,10 @@ func NewAutomationChannel(name, endpoint string, sender Sender) AutomationChanne
 }
 
 type AutomationNotifier struct {
-	db       *sql.DB
-	channels []AutomationChannel
-	now      func() time.Time
+	ControlEnabled bool
+	db             *sql.DB
+	channels       []AutomationChannel
+	now            func() time.Time
 }
 
 func NewAutomationNotifier(db *sql.DB, channels []AutomationChannel) *AutomationNotifier {
@@ -86,6 +88,13 @@ func (n *AutomationNotifier) candidates(ctx context.Context) ([]automationCandid
 		return nil, err
 	}
 	now := n.now()
+	var paused map[int64]bool
+	if n.ControlEnabled {
+		paused, err = store.AutomationPauseIDs(ctx, n.db)
+		if err != nil {
+			return nil, err
+		}
+	}
 	var candidates []automationCandidate
 	for _, a := range automations {
 		var latest *domain.BackupRun
@@ -93,6 +102,9 @@ func (n *AutomationNotifier) candidates(ctx context.Context) ([]automationCandid
 			latest = &r
 		}
 		incident, _ := automationIncident(a, latest, now)
+		if paused[a.ID] && isMissingIncident(incident) {
+			incident = ""
+		}
 		for _, channel := range n.channels {
 			key := store.AutomationAlertKey{AutomationID: a.ID, Channel: channel.name}
 			alert := alerts[key]
@@ -112,6 +124,10 @@ func (n *AutomationNotifier) candidates(ctx context.Context) ([]automationCandid
 	return candidates, nil
 }
 
+func isMissingIncident(key string) bool {
+	return key == "never" || strings.HasPrefix(key, "late/") || key == "late"
+}
+
 func (n *AutomationNotifier) deliver(ctx context.Context, c automationCandidate) error {
 	var attempt int64
 	var body string
@@ -129,6 +145,15 @@ func (n *AutomationNotifier) deliver(ctx context.Context, c automationCandidate)
 		}
 		now := n.now()
 		incident, message := automationIncident(a, latest, now)
+		if n.ControlEnabled && isMissingIncident(incident) {
+			paused, err := store.AutomationPausedTx(ctx, tx, a.ID)
+			if err != nil {
+				return err
+			}
+			if paused {
+				incident = ""
+			}
+		}
 		body = message
 		attempt, err = store.ReserveAutomationAlertTx(ctx, tx, c.key, c.channel.destination, incident, latest, now)
 		return err

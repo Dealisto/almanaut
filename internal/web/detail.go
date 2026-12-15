@@ -24,8 +24,9 @@ type childRef struct {
 
 // childrenSection lists an entity's child entities (e.g. a Site's Locations).
 type childrenSection struct {
-	Title string
-	Items []childRef
+	ControlPath string
+	Title       string
+	Items       []childRef
 }
 
 // detailExtras bundles the optional, entity-specific detail-page sections so

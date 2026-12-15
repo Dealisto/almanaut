@@ -50,6 +50,15 @@ func TestLoadFromEnv(t *testing.T) {
 	}
 }
 
+func TestAutomationControlOptIn(t *testing.T) {
+	for value, want := range map[string]bool{"": false, "false": false, "invalid": false, "true": true} {
+		t.Setenv("ALMANAUT_AUTOMATION_CONTROL", value)
+		if got := mustLoad(t).AutomationControl; got != want {
+			t.Fatalf("automation control %q: %v", value, got)
+		}
+	}
+}
+
 func TestLoadNetworkScanDefaults(t *testing.T) {
 	t.Setenv("ALMANAUT_ENABLE_NETWORK_SCAN", "")
 	t.Setenv("ALMANAUT_SCAN_SUBNET", "")

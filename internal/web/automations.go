@@ -13,7 +13,7 @@ import (
 	"github.com/Dealisto/almanaut/internal/store"
 )
 
-func automationResource(automations *store.AutomationRepo, hosts *store.HostRepo) resource[domain.Automation] {
+func automationResource(automations *store.AutomationRepo, hosts *store.HostRepo, controlEnabled bool) resource[domain.Automation] {
 	const hostName = "COALESCE((SELECT name FROM hosts WHERE id=e.host_id), '')"
 	return resource[domain.Automation]{
 		name: "automations", sing: "automation", title: "Automations", heading: "Automation",
@@ -47,7 +47,11 @@ func automationResource(automations *store.AutomationRepo, hosts *store.HostRepo
 					return nil, err
 				}
 			}
-			return &childrenSection{Title: "Job details", Items: items}, nil
+			section := &childrenSection{Title: "Job details", Items: items}
+			if controlEnabled && a.SchedulerKind == "systemd" {
+				section.ControlPath = cat.path("automation", a.ID) + "/control"
+			}
+			return section, nil
 		},
 		loadExtras: func() (map[string]any, error) {
 			list, err := hosts.List()
@@ -60,6 +64,11 @@ func automationResource(automations *store.AutomationRepo, hosts *store.HostRepo
 			latest, err := store.AutomationPageRuns(ctx, tx, ids)
 			if err != nil {
 				return err
+			}
+			if controlEnabled {
+				if err := store.AutomationPagePauses(ctx, tx, ids, items); err != nil {
+					return err
+				}
 			}
 			now := time.Now()
 			for i, a := range items {

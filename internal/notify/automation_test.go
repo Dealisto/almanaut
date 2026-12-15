@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	ctrl "github.com/Dealisto/almanaut/internal/automationcontrol"
 	"github.com/Dealisto/almanaut/internal/domain"
 	"github.com/Dealisto/almanaut/internal/store"
 )
@@ -295,5 +296,62 @@ func TestAutomationAlertRevalidatesAfterNetworkIO(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAutomationConfirmedPauseOnlySuppressesMissingAndRechecks(t *testing.T) {
+	f := newAutomationFixture(t)
+	if _, err := f.db.Exec("UPDATE automations SET scheduler_kind='systemd' WHERE id=?", f.id); err != nil {
+		t.Fatal(err)
+	}
+	other, err := store.NewAutomationRepo(f.db).Create(domain.Automation{Name: "Other", SchedulerKind: "systemd", Enabled: true, AlertsEnabled: true, ExpectedIntervalMinutes: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec("UPDATE automations SET monitoring_since=? WHERE id=?", f.now.Format(time.RFC3339), other); err != nil {
+		t.Fatal(err)
+	}
+	const hash = "test-pairing-digest"
+	if _, err := f.db.Exec("INSERT INTO automation_control_grants(automation_id,token_hash,target) VALUES(?,?,?)", f.id, hash, "nightly"); err != nil {
+		t.Fatal(err)
+	}
+	sender := &fakeSender{}
+	n := f.notifier(NewAutomationChannel("ntfy", "test", sender))
+	n.ControlEnabled = true
+	f.now = f.now.Add(2 * time.Hour)
+	candidates, err := n.candidates(t.Context())
+	if err != nil || len(candidates) != 2 {
+		t.Fatalf("missing candidates %v %v", candidates, err)
+	}
+	observe := func(p ctrl.Observation) {
+		t.Helper()
+		if _, err := store.AcceptControlPoll(t.Context(), f.db, hash, ctrl.Poll{Observed: &p}, func() time.Time { return f.now }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	observe(ctrl.Observation{Paused: true, PausedSince: f.now.Unix(), TimeZone: "UTC"})
+	for _, c := range candidates {
+		if err := n.deliver(t.Context(), c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(sender.sent) != 1 || !strings.Contains(sender.sent[0].Body, "Other") {
+		t.Fatalf("pause during send selection: %v", sender.sent)
+	}
+	checkAutomationPass(t, n)
+	f.report(t, "failed-during-pause", "failed", f.now)
+	checkAutomationPass(t, n)
+	if len(sender.sent) != 2 || !strings.Contains(sender.sent[1].Body, "failed") {
+		t.Fatalf("failure suppressed: %v", sender.sent)
+	}
+	f.now = f.now.Add(2 * time.Hour)
+	checkAutomationPass(t, n)
+	if len(sender.sent) != 2 {
+		t.Fatal("late alert while paused", sender.sent)
+	}
+	observe(ctrl.Observation{Enabled: true, TimeZone: "UTC"})
+	checkAutomationPass(t, n)
+	if len(sender.sent) != 3 {
+		t.Fatal("missing alert after observed resume", sender.sent)
 	}
 }
