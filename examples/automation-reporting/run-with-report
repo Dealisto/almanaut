@@ -1,0 +1,34 @@
+#!/bin/sh
+# Linux. Give each automation its own private, pre-created report directory.
+# Keep the payload's working directory, environment, umask and standard streams.
+queue_report() (
+    umask 077
+    cd "${ALMANAUT_REPORT_DIR:?}" || exit 1
+    tmp=$(mktemp .report.XXXXXXXX) || exit 1
+    trap 'rm -f "$tmp"' EXIT
+    if [ "$1" = running ]; then
+        printf '{"run_id":"%s","status":"running","started_at":"%s"}\n' \
+            "$run_id" "$started" > "$tmp" && mv -f "$tmp" running.pending
+    else
+        completed=$(date -u +%Y-%m-%dT%H:%M:%SZ) || exit 1
+        printf '{"run_id":"%s","status":"%s","started_at":"%s","completed_at":"%s"}\n' \
+            "$run_id" "$1" "$started" "$completed" > "$tmp" && mv -f "$tmp" terminal.pending
+    fi
+)
+
+if [ -n "${ALMANAUT_REPORT_DIR:-}" ] &&
+    IFS= read -r run_id 2>/dev/null < /proc/sys/kernel/random/uuid &&
+    started=$(date -u +%Y-%m-%dT%H:%M:%SZ); then
+    queue_report running 2>/dev/null || :
+else
+    run_id=
+fi
+
+"$@"
+result=$?
+if [ -n "$run_id" ]; then
+    status=failed
+    [ "$result" -ne 0 ] || status=success
+    queue_report "$status" 2>/dev/null || :
+fi
+exit "$result"

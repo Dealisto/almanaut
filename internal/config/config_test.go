@@ -347,3 +347,12 @@ func TestLoadDiscoveryIntervalOverrides(t *testing.T) {
 		t.Fatalf("overrides not applied: %+v", cfg)
 	}
 }
+
+func TestAutomationAlertInterval(t *testing.T) {
+	for value, want := range map[string]time.Duration{"": time.Minute, "0s": time.Minute, "15s": 15 * time.Second} {
+		t.Setenv("ALMANAUT_AUTOMATION_ALERT_INTERVAL", value)
+		if got := mustLoad(t).AutomationAlertInterval; got != want {
+			t.Errorf("interval for %q = %v, want %v", value, got, want)
+		}
+	}
+}

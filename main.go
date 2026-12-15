@@ -248,21 +248,32 @@ func main() {
 		}
 	}()
 
-	// Expiry notifications are opt-in: only run when at least one channel is
-	// configured. Every configured channel receives each alert (fan-out).
+	// Automation alerts track receipts per destination. Other notification jobs
+	// share the same channel clients through the existing fan-out sender.
+	var channels []notify.AutomationChannel
 	var senders []notify.Sender
+	addChannel := func(name, endpoint string, sender notify.Sender) {
+		channels = append(channels, notify.NewAutomationChannel(name, endpoint, sender))
+		senders = append(senders, sender)
+	}
 	if cfg.NtfyURL != "" {
-		senders = append(senders, notify.NewNtfyClient(cfg.NtfyURL, cfg.NtfyToken))
+		addChannel("ntfy", cfg.NtfyURL, notify.NewNtfyClient(cfg.NtfyURL, cfg.NtfyToken))
 	}
 	if cfg.DiscordWebhookURL != "" {
-		senders = append(senders, notify.NewDiscordClient(cfg.DiscordWebhookURL))
+		addChannel("discord", cfg.DiscordWebhookURL, notify.NewDiscordClient(cfg.DiscordWebhookURL))
 	}
 	// Shared across every notification-emitting job; a no-op success when no
 	// channel is configured, so it is always safe to build.
 	sender := notify.NewMultiSender(senders...)
-	// The expiry-notifications job is registered only when a channel is
-	// configured, preserving the opt-in.
+	// Register notification jobs when at least one destination is configured.
 	if len(senders) > 0 {
+		automationAlerts := notify.NewAutomationNotifier(db, channels)
+		runner.Register(job.Definition{
+			Name:     "automation-alerts",
+			Title:    "Automation alerts",
+			Interval: cfg.AutomationAlertInterval,
+			Run:      automationAlerts.Run,
+		})
 		notifier := notify.New(
 			store.NewCertificateRepo(db),
 			store.NewHardwareRepo(db),
