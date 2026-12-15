@@ -140,3 +140,36 @@ func TestCorruptCheckpointOfflineRecovery(t *testing.T) {
 		t.Fatal("pre-recovery request survived")
 	}
 }
+
+func TestOfflineClockRecoveryRequiresPrivateExistingCheckpoint(t *testing.T) {
+	for _, kind := range []string{"missing", "readable by others", "additional hard link", "symbolic link"} {
+		t.Run(kind, func(t *testing.T) {
+			f := setupFixture(t)
+			f.serve(t, func(ctrl.Poll, string) (int, ctrl.Reply, error) { return http.StatusOK, ctrl.Reply{}, nil })
+			if err := f.h.pass(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(f.h.stateDir, "clock")
+			backup := path + ".saved"
+			var err error
+			switch kind {
+			case "missing":
+				err = os.Remove(path)
+			case "readable by others":
+				err = os.Chmod(path, 0644)
+			case "additional hard link":
+				err = os.Link(path, backup)
+			case "symbolic link":
+				if err = os.Rename(path, backup); err == nil {
+					err = os.Symlink(backup, path)
+				}
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := f.h.recoverClock(); err == nil {
+				t.Fatal("recovered from untrusted file")
+			}
+		})
+	}
+}
