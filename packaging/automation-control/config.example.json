@@ -1,0 +1,16 @@
+{
+  "server_url": "https://inventory.example.org",
+  "jobs": [
+    {
+      "target": "report",
+      "timer": "report.timer",
+      "service": "report.service",
+      "token_file": "/etc/almanaut-control/report.token",
+      "actions": ["pause", "resume", "run_now", "reschedule"],
+      "forms": ["interval", "daily", "weekly"],
+      "min_minutes": 15,
+      "max_minutes": 10080,
+      "cooldown_seconds": 60
+    }
+  ]
+}

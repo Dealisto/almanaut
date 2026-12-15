@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the sample report
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+ExecStart=/usr/bin/true
+NoNewPrivileges=yes
+PrivateTmp=yes
