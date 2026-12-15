@@ -123,6 +123,11 @@ func dashboard(repos entityRepos, rels *store.RelationshipRepo, cat entityCatalo
 			fail(err)
 			return
 		}
+		automationCount, err := repos.automations.Count()
+		if err != nil {
+			fail(err)
+			return
+		}
 		accountCount, err := repos.accounts.Count()
 		if err != nil {
 			fail(err)
@@ -176,6 +181,7 @@ func dashboard(repos entityRepos, rels *store.RelationshipRepo, cat entityCatalo
 			{"Domains", domainCount, "/domains"},
 			{"Certificates", len(certs), "/certificates"},
 			{"Backups", backupCount, "/backups"},
+			{"Automations", automationCount, "/automations"},
 			{"Hardware", len(hardware), "/hardware"},
 			{"Subscriptions", len(subscriptions), "/subscriptions"},
 			{"Accounts", accountCount, "/accounts"},

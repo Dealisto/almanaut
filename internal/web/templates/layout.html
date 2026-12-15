@@ -34,9 +34,10 @@
         <a href="/domains" class="{{if isActive "/domains"}}active{{end}}"{{if isActive "/domains"}} aria-current="page"{{end}}>Domains</a>
         <a href="/certificates" class="{{if isActive "/certificates"}}active{{end}}"{{if isActive "/certificates"}} aria-current="page"{{end}}>Certificates</a>
       </details>
-      <details class="nav-group"{{if or (isActive "/hardware") (isActive "/backups") (isActive "/sites") (isActive "/locations") (isActive "/racks")}} open{{end}}>
+      <details class="nav-group"{{if or (isActive "/hardware") (isActive "/backups") (isActive "/automations") (isActive "/sites") (isActive "/locations") (isActive "/racks")}} open{{end}}>
         <summary>{{icon "building"}}Infrastructure{{icon "chevron"}}</summary>
         <a href="/hardware" class="{{if isActive "/hardware"}}active{{end}}"{{if isActive "/hardware"}} aria-current="page"{{end}}>Hardware</a>
+        <a href="/automations" class="{{if isActive "/automations"}}active{{end}}"{{if isActive "/automations"}} aria-current="page"{{end}}>Automations</a>
         <a href="/backups" class="{{if isActive "/backups"}}active{{end}}"{{if isActive "/backups"}} aria-current="page"{{end}}>Backups</a>
         <a href="/sites" class="{{if isActive "/sites"}}active{{end}}"{{if isActive "/sites"}} aria-current="page"{{end}}>Sites</a>
         <a href="/locations" class="{{if isActive "/locations"}}active{{end}}"{{if isActive "/locations"}} aria-current="page"{{end}}>Locations</a>

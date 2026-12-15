@@ -23,6 +23,7 @@ type entityRepos struct {
 	domains       *store.DomainRepo
 	certificates  *store.CertificateRepo
 	backups       *store.BackupRepo
+	automations   *store.AutomationRepo
 	hardware      *store.HardwareRepo
 	subscriptions *store.SubscriptionRepo
 	accounts      *store.AccountRepo

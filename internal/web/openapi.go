@@ -200,6 +200,15 @@ func entitySchema(t reflect.Type) *oaSchema {
 			interval.Description = "Expected successful external backup interval in hours (0 disables, maximum 87600). Omitted or null preserves the policy on updates."
 		}
 	}
+	if t == reflect.TypeOf(domain.Automation{}) {
+		s.Properties.vals["scheduler_kind"].Description = "Scheduler kind: " + strings.Join(domain.SchedulerKinds, ", ") + "."
+		s.Properties.vals["script_path"].Description = "Documented path on the host."
+		s.Properties.vals["schedule"].Description = "Literal schedule as configured on the host."
+		interval := s.Properties.vals["expected_interval_minutes"]
+		zero, limit := 0, domain.MaxAutomationIntervalMinutes
+		interval.Minimum, interval.Maximum = &zero, &limit
+		interval.Description = "Expected reporting interval in minutes. Zero disables late-report checks."
+	}
 	s.Properties.set("custom_fields", &oaSchema{
 		Type:                 "object",
 		AdditionalProperties: &oaSchema{},
