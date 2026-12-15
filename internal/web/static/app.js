@@ -312,3 +312,20 @@
     error.focus();
   }
 })();
+
+// Timer schedule fields are scoped to the control page.
+{
+  const kind = document.querySelector('#control-kind');
+  if (kind) {
+    const update = () => {
+      document.querySelectorAll('[data-control-schedule]').forEach((section) => {
+        const field = section.dataset.controlSchedule;
+        const visible = field === kind.value || (field === 'calendar' && kind.value !== 'interval');
+        section.hidden = !visible;
+        section.querySelectorAll('input').forEach((input) => { input.disabled = !visible; });
+      });
+    };
+    kind.addEventListener('change', update);
+    update();
+  }
+}
