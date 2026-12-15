@@ -102,7 +102,11 @@ func TestAutomationCatalogForm(t *testing.T) {
 			item.ExpectedIntervalMinutes = 10080
 			d := formData[domain.Automation]{Item: item, Extras: map[string]any{"Hosts": tc.hosts, "Kinds": domain.SchedulerKinds, "MaxInterval": domain.MaxAutomationIntervalMinutes}}
 			var buf bytes.Buffer
-			if err := pages[rs.formTmpl].ExecuteTemplate(&buf, "content", d); err != nil {
+			form, err := pages[rs.formTmpl].Clone()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := form.ExecuteTemplate(&buf, "content", d); err != nil {
 				t.Fatal(err)
 			}
 			for _, expected := range []string{tc.want, `value="10080"`, `value="systemd" selected`, `name="enabled" checked`} {
