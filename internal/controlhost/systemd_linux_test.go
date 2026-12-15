@@ -42,7 +42,7 @@ func (m *fakeTimerManager) unitPath(name string) string {
 func newTimerManager(t *testing.T) *fakeTimerManager {
 	t.Helper()
 	m := &fakeTimerManager{props: make(map[string]map[string]fakeProperty)}
-	m.s = Systemd{StateDir: "/var/lib/almanaut-control", root: t.TempDir(), uid: uint32(os.Geteuid()), command: m.run}
+	m.s = Systemd{StateDir: "/var/lib/almanaut-control", root: t.TempDir(), uid: uint32(os.Geteuid()), command: m.run, deadlineClock: fixtureDeadlineClock}
 	m.job = Job{Target: "report", Timer: "report.timer", Service: "report.service", Actions: []string{"pause", "resume", "run_now", "reschedule"}, Forms: []string{"daily", "weekly", "interval"}, MinMinutes: 2, MaxMinutes: 1000}
 	j := m.job
 	for _, dir := range []string{m.unitPath(j.Timer + ".d"), filepath.Join(m.s.root, m.s.StateDir)} {
@@ -75,6 +75,9 @@ func newTimerManager(t *testing.T) *fakeTimerManager {
 		"AccuracyUSec": {"t", 60000000}, "RandomizedDelayUSec": {"t", 0}, "Persistent": {"b", true}, "NextElapseUSecRealtime": {"t", 1900000000000000},
 		"NextElapseUSecMonotonic": {"t", 0}, "LastTriggerUSec": {"t", 1800000000000000},
 	}
+	now, _, _ := m.s.scheduleClock()
+	scheduleHistory(t, m, now, time.Minute, 0)
+	m.put(j.Timer, "Timer", "LastTriggerUSec", "t", 1800000000000000)
 	m.reload()
 	return m
 }

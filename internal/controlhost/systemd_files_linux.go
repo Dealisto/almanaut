@@ -150,19 +150,30 @@ func optionalFile(f *timerFiles, dir *os.File, name string) ([]byte, error) {
 	return b, err
 }
 
-func writeTimerFile(dir *os.File, name string, b []byte, replace bool) error {
+// An exchange retains the exact previous file, including its metadata, until
+// the last deadline check and the manager submission have completed.
+type timerFileChange struct {
+	dir             *os.File
+	name, temporary string
+	replace, remove bool
+	ownsTemporary   bool
+}
+
+func prepareTimerFile(dir *os.File, name string, b []byte, replace bool) (*timerFileChange, error) {
 	var suffix [16]byte
 	if _, err := rand.Read(suffix[:]); err != nil {
-		return err
+		return nil, err
 	}
-	tmp := fmt.Sprintf(".almanaut-%x", suffix)
-	d := int(dir.Fd())
-	fd, err := unix.Openat(d, tmp, unix.O_WRONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_EXCL|unix.O_CREAT, 0600)
+	c := &timerFileChange{dir: dir, name: name, temporary: fmt.Sprintf(".almanaut-%x", suffix), replace: replace, remove: b == nil}
+	if c.remove {
+		return c, nil
+	}
+	fd, err := unix.Openat(int(dir.Fd()), c.temporary, unix.O_WRONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_EXCL|unix.O_CREAT, 0600)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer unix.Unlinkat(d, tmp, 0)
-	f := os.NewFile(uintptr(fd), tmp)
+	c.ownsTemporary = true
+	f := os.NewFile(uintptr(fd), c.temporary)
 	_, err = f.Write(b)
 	if err == nil {
 		err = f.Sync()
@@ -171,14 +182,45 @@ func writeTimerFile(dir *os.File, name string, b []byte, replace bool) error {
 		err = closeErr
 	}
 	if err != nil {
+		c.discard()
+		return nil, err
+	}
+	return c, nil
+}
+
+func (c *timerFileChange) discard() {
+	if c.ownsTemporary {
+		_ = unix.Unlinkat(int(c.dir.Fd()), c.temporary, 0)
+	}
+}
+
+func (c *timerFileChange) rename(undo bool) error {
+	from, to := c.temporary, c.name
+	flags := uint(unix.RENAME_NOREPLACE)
+	if c.remove {
+		from, to = c.name, c.temporary
+	}
+	if undo {
+		from, to = to, from
+	}
+	if c.replace && !c.remove {
+		flags = unix.RENAME_EXCHANGE
+	}
+	d := int(c.dir.Fd())
+	if err := unix.Renameat2(d, from, d, to, flags); err != nil {
 		return err
 	}
-	if replace {
-		err = unix.Renameat(d, tmp, d, name)
-	} else {
-		err = unix.Renameat2(d, tmp, d, name, unix.RENAME_NOREPLACE)
-	}
+	c.ownsTemporary = flags == unix.RENAME_EXCHANGE || to == c.temporary
+	return nil
+}
+
+func writeTimerFile(dir *os.File, name string, b []byte, replace bool) error {
+	c, err := prepareTimerFile(dir, name, b, replace)
 	if err != nil {
+		return err
+	}
+	defer c.discard()
+	if err = c.rename(false); err != nil {
 		return err
 	}
 	return dir.Sync()

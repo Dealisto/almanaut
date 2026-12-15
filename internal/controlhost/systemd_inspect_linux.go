@@ -19,12 +19,15 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const managerTimeout = 15 * time.Second
+
 type Systemd struct {
 	StateDir string
 	// Tests use an isolated filesystem and a simulated manager.
-	root    string
-	uid     uint32
-	command func(context.Context, string, ...string) ([]byte, error)
+	root          string
+	uid           uint32
+	command       func(context.Context, string, ...string) ([]byte, error)
+	deadlineClock func() (time.Time, uint64, error)
 }
 
 func validSystemdMapping(j Job) bool {
@@ -45,7 +48,7 @@ func (s Systemd) run(ctx context.Context, cmd string, args ...string) ([]byte, e
 	if s.command != nil {
 		return s.command(ctx, cmd, args...)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, managerTimeout)
 	defer cancel()
 	c := exec.CommandContext(ctx, cmd, args...)
 	c.Env = []string{"LC_ALL=C", "PATH=/usr/bin:/bin"}

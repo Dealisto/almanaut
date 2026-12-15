@@ -134,6 +134,7 @@ func (h *helper) consume(ctx context.Context, p pairing, l *ledger, r ctrl.Reque
 	}
 	l.HighWater = max(l.HighWater, at)
 	l.Pending = r.ID
+	previousStart := l.LastStart
 	if code == "" {
 		// The on-disk default is the recovery disposition after an interrupted claim.
 		rec.Code = "uncertain"
@@ -158,6 +159,11 @@ func (h *helper) consume(ctx context.Context, p pairing, l *ledger, r ctrl.Reque
 			if (ctrl.Receipt{ID: r.ID, Code: code}).Validate() != nil {
 				code = "uncertain"
 			}
+		}
+		// A schedule preflight refusal performed no mutation. Keep its receipt
+		// and the cooldown from the most recent actual attempt.
+		if code == ctrl.ScheduleTooSoon {
+			l.LastStart = previousStart
 		}
 		l.lookup(r.ID).Code = code
 		l.Hold = code == "uncertain"
