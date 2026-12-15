@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -114,14 +115,13 @@ func TestAutomationAlertRetriesOnlyFailedDestinationsAcrossRestart(t *testing.T)
 	// incident. Neither the URL nor its embedded token belongs in receipts.
 	second = NewAutomationChannel("discord", "https://notify.example/new-private-webhook", slow)
 	checkAutomationPass(t, f.notifier(first, second))
-	rows, err := store.ListAutomationAlerts(t.Context(), f.db)
-	if err != nil || len(rows) != 2 || len(slow.sent) != 2 || len(fast.sent) != 1 {
-		t.Fatalf("rotated destination: receipts %v sends %v %v error %v", rows, fast.sent, slow.sent, err)
-	}
-	for _, row := range rows {
-		if strings.Contains(row.Destination, "private") || !row.Delivered {
-			t.Fatalf("bad receipt: %+v", row)
-		}
+	// Returning to the original destination retains its acknowledgement.
+	checkAutomationPass(t, f.notifier(NewAutomationChannel("discord", "https://notify.example/private-webhook", slow)))
+	var count, acknowledged int
+	err = f.db.QueryRow(`SELECT count(*),count(CASE WHEN length(destination)=64 AND delivered=1 THEN 1 END)
+		FROM automation_failure_deliveries`).Scan(&count, &acknowledged)
+	if err != nil || count != 3 || acknowledged != 3 || len(slow.sent) != 2 || len(fast.sent) != 1 {
+		t.Fatalf("rotation: receipts %d acknowledged %d sends %d/%d error %v", count, acknowledged, len(fast.sent), len(slow.sent), err)
 	}
 }
 
@@ -267,7 +267,12 @@ func TestAutomationAlertRevalidatesAfterNetworkIO(t *testing.T) {
 				return repo.Update(a)
 			}))
 			checkAutomationPass(t, f.notifier(first, second))
-			if change == "renamed" {
+			if change == "recovered" {
+				// Recovery ends an episode but each destination still receives it.
+				if len(later.sent) != 1 || !strings.Contains(later.sent[0].Body, "failed") {
+					t.Fatalf("lost episode: %v", later.sent)
+				}
+			} else if change == "renamed" {
 				if len(later.sent) != 1 || !strings.Contains(later.sent[0].Body, "new name") {
 					t.Fatalf("stale name: %v", later.sent)
 				}
@@ -295,5 +300,110 @@ func TestAutomationAlertRevalidatesAfterNetworkIO(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAutomationFailureEpisodesAcrossStartsAndOutage(t *testing.T) {
+	f := newAutomationFixture(t)
+	healthy, recovered := &fakeSender{}, &fakeSender{}
+	first := NewAutomationChannel("a", "first", healthy)
+	second := NewAutomationChannel("b", "second", senderFunc(func(context.Context, Notification) error { return errors.New("offline") }))
+	step := func(id, status string) {
+		t.Helper()
+		f.now = f.now.Add(time.Second)
+		f.report(t, id, status, f.now)
+	}
+	step("one", "failed")
+	step("two", "running")
+	err := f.notifier(first, second).Run(t.Context())
+	if err == nil || len(healthy.sent) != 1 {
+		t.Errorf("first failure followed by start: sent %d, delivery error %v", len(healthy.sent), err)
+	}
+	step("two", "failed")
+	step("three", "running")
+	step("three", "success")
+	step("four", "failed")
+	step("five", "running")
+	step("five", "success")
+	// No checks during the outage. Even the last terminal report falls out
+	// of the bounded run list before the notifier restarts.
+	for i := range store.BackupRunRetention + 1 {
+		step(fmt.Sprintf("start-%d", i), "running")
+	}
+	var path string
+	if err := f.db.QueryRow("SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f.db, err = store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.db.Close()
+	second.sender = recovered
+	for range 3 {
+		checkAutomationPass(t, f.notifier(first, second))
+	}
+	if len(healthy.sent) != 2 || len(recovered.sent) != 2 {
+		t.Errorf("distinct failure episodes after restart and pruning: got %d and %d, want two each", len(healthy.sent), len(recovered.sent))
+	}
+}
+
+func TestAutomationStartDoesNotRearmDeliveredFailure(t *testing.T) {
+	f := newAutomationFixture(t)
+	sender := &fakeSender{}
+	n := f.notifier(NewAutomationChannel("test", "local", sender))
+	f.report(t, "first", "failed", f.now)
+	checkAutomationPass(t, n)
+	f.now = f.now.Add(time.Minute)
+	f.report(t, "next", "running", f.now)
+	checkAutomationPass(t, n)
+	f.report(t, "next", "failed", f.now)
+	checkAutomationPass(t, n)
+	if len(sender.sent) != 1 {
+		t.Fatalf("sent %d alerts within one failure episode, want one", len(sender.sent))
+	}
+}
+
+func TestDelayedSuccessSeparatesFailureEpisodes(t *testing.T) {
+	f := newAutomationFixture(t)
+	sender := &fakeSender{}
+	n := f.notifier(NewAutomationChannel("test", "local", sender))
+	start := f.now
+	f.now = start.Add(10 * time.Minute)
+	f.report(t, "first", "failed", start)
+	f.report(t, "last", "failed", f.now)
+	checkAutomationPass(t, n)
+	f.report(t, "earlier-success", "success", start.Add(-time.Minute))
+	checkAutomationPass(t, n)
+	if len(sender.sent) != 1 {
+		t.Fatal("success before both failures rearmed an alert")
+	}
+	f.report(t, "intervening", "running", start.Add(time.Minute))
+	f.report(t, "intervening", "success", start.Add(2*time.Minute))
+	f.report(t, "intervening", "success", start.Add(2*time.Minute))
+	checkAutomationPass(t, n)
+	checkAutomationPass(t, n)
+	if len(sender.sent) != 2 {
+		t.Fatalf("two distinct episodes produced %d alerts", len(sender.sent))
+	}
+}
+
+func TestAutomationFailureStaysOpenAfterPruning(t *testing.T) {
+	f := newAutomationFixture(t)
+	sender := &fakeSender{}
+	n := f.notifier(NewAutomationChannel("test", "local", sender))
+	f.report(t, "first", "failed", f.now)
+	for i := range store.BackupRunRetention {
+		f.now = f.now.Add(time.Second)
+		f.report(t, fmt.Sprintf("start-%d", i), "running", f.now)
+	}
+	f.now = f.now.Add(time.Second)
+	f.report(t, "next", "failed", f.now)
+	checkAutomationPass(t, n)
+	if len(sender.sent) != 1 {
+		t.Fatalf("open episode produced %d alerts", len(sender.sent))
 	}
 }

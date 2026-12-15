@@ -188,3 +188,54 @@ func TestAutomationRunMigrationPreservesExistingBackupEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestAutomationFailureUpgradePreservesUnresolvedReceipts(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "upgrade.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("CREATE TABLE schema_migrations(version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	files, err := migrationsFS.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		if file.Name() >= "0060" {
+			break
+		}
+		sql, err := migrationsFS.ReadFile("migrations/" + file.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := applyMigration(db, file.Name(), string(sql)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = db.Exec(`INSERT INTO automations (id,name,scheduler_kind,enabled,alerts_enabled,monitoring_since)
+		VALUES (1,'fixture','cron',1,1,'2025-01-01T00:00:00.000Z');
+		INSERT INTO automation_runs(id,automation_id,run_id,status,started_at,completed_at,received_at)
+		VALUES (1,1,'one','failed','','2025-01-02T00:00:00.000000000Z','2025-01-02T00:00:00Z'),
+		       (2,1,'two','running','2025-01-03T00:00:00.000000000Z','','2025-01-03T00:00:00Z');
+		INSERT INTO automation_alerts(automation_id,channel,destination,incident,event_at,run_row_id,lease_until,delivered)
+		VALUES (1,'a','first','failed','2025-01-02T00:00:00.000000000Z',1,0,1),
+		       (1,'b','second','failed','2025-01-02T00:00:00.000000000Z',1,0,0)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(db, ""); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2025, 1, 4, 0, 0, 0, 0, time.UTC)
+	for _, channel := range []struct {
+		name, destination string
+		pending           int
+	}{{"a", "first", 0}, {"b", "second", 1}, {"c", "new", 1}} {
+		backlog, err := PendingAutomationFailures(t.Context(), db, channel.name, channel.destination, now)
+		if err != nil || len(backlog) != channel.pending || len(backlog) > 0 && backlog[0].Remaining != 1 {
+			t.Fatalf("channel %s: backlog %v, error %v", channel.name, backlog, err)
+		}
+	}
+}

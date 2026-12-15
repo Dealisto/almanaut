@@ -128,11 +128,8 @@ job checks on startup and then every minute by default. Set
 `ALMANAUT_AUTOMATION_ALERT_INTERVAL` to a positive Go duration such as `30s`
 to change that cadence independently of expiry notifications.
 
-Each destination receives the current failure or missed deadline once. A failed
-delivery retries at subsequent checks while the incident remains current.
-Recovery rearms alerts. Re-enabling the automation or its alerts, moving it
-to another host, or changing the expected interval starts a fresh monitoring
-period. A job without a report in that period gets its full interval before
-alerting. The server stores incident receipts and
-deadlines across restarts. A receiver that accepts a message just before a lost
-acknowledgment or server crash can see it again.
+Each destination receives one alert for each failure episode in the current monitoring period. Consecutive failed completions form one episode until a later successful completion. Start reports leave it open. The server orders accepted terminal reports by completion time, with the stored row ID breaking ties. A delayed success between two failures can therefore distinguish two episodes. Missed deadlines are tracked independently.
+
+A destination outage, a restart, or pruning the 200-run history preserves the episode count and each destination's delivery progress. Pending episodes are delivered even after recovery. A newly configured destination receives the episodes in the current period. Restoring its original URL resumes its saved progress. The host spool can coalesce reports during a reporting outage, and the server can only count reports it accepts. A receiver that accepts a message just before a lost acknowledgment or server crash can see it again.
+
+Re-enabling the automation or its alerts, moving it to another host, or changing the expected interval starts a fresh monitoring period and clears its backlog. A job without a report in that period gets its full interval before a missed-deadline alert. On upgrade from the older single-incident tracker, Almanaut carries forward the unresolved failure visible in retained evidence and its surviving receipts. Earlier recovered episodes have incomplete delivery history.
