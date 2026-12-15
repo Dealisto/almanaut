@@ -11,6 +11,8 @@ type listControls struct {
 	CurrentQuery string // filters and page size, excluding current page (for saving a view)
 	Query        string // case-insensitive search across this resource's fields
 
+	Status                string
+	Statuses              []string
 	Columns               []string // filterable/sortable column labels ("Name" + fields + custom fields)
 	Tags                  []string // up to 100 tag-name suggestions for this entity type
 	TagSuggestionsLimited bool
@@ -26,7 +28,7 @@ type listControls struct {
 // Active reports whether any filter or sort is applied, so the template can show
 // a "clear" affordance only when it does something.
 func (c listControls) Active() bool {
-	return c.Query != "" || c.Sort != "" || c.Tag != "" || (c.FilterField != "" && c.FilterValue != "")
+	return c.Status != "" || c.Query != "" || c.Sort != "" || c.Tag != "" || (c.FilterField != "" && c.FilterValue != "")
 }
 
 // compareValues orders numbers numerically before case-insensitive text.

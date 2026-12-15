@@ -17,6 +17,19 @@
 Use <code>page</code> (starting at 1) and <code>per_page</code> (1–100).
 Responses remain JSON arrays. Follow the <code>Link</code> header to fetch every page;
 <code>X-Total-Count</code> reports the total matching records.</p>
+<section id="automation-reporting" aria-labelledby="automation-reporting-title">
+  <h2 id="automation-reporting-title">Automation reporting guide</h2>
+  <p>Create an automation for the scheduled job and copy the numeric ID from its detail page.
+     An editor or administrator can create an <code>automation-report</code> token under <a href="/account/tokens">API tokens</a>.</p>
+  <p>Have the job send a JSON report over HTTPS to <code>POST /api/automations/{id}/runs</code> with
+     <code>Content-Type: application/json</code> and <code>Authorization: Bearer &lt;token&gt;</code>.
+     Give each invocation a unique <code>run_id</code> and reuse it for the start, completion and any retries.</p>
+  <pre><code>{"run_id":"example-42","status":"running","started_at":"2026-07-01T09:00:00Z"}
+{"run_id":"example-42","status":"success","completed_at":"2026-07-01T09:02:14Z"}</code></pre>
+  <p>Send each report in a separate request. Use <code>failed</code> for an unsuccessful run.
+     You can also send just the completion report. Set the automation’s expected reporting interval to flag late or missing reports.</p>
+</section>
+
 <h2>Endpoints</h2>
 {{range .Sections}}
 <h3>{{.Name}}</h3>

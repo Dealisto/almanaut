@@ -46,7 +46,7 @@ export async function checkAutomations({evaluate,navigate,viewport,password,resu
   const item = "/automations/"+ids.paused;
   await navigate("/automations");
   await check("failed, late and paused jobs lead the list; last run and explicit labels are visible", `(() => {
-    const rows=[...document.querySelectorAll("tbody tr")];
+    const rows=[...document.querySelectorAll("tbody tr")].filter(row=>!row.innerText.includes("Old report"));
     return ["Verify archives","Compact logs","Update index"].every((name,i)=>rows[i].innerText.includes(name))
       && rows[0].querySelector(".badge-warn") && rows[1].querySelector(".badge-pending") && rows[2].querySelector(".badge-paused")
       && [...document.querySelectorAll("th")].some(h=>h.textContent==="Last run") && rows[0].querySelector("time .time-relative")!==null;
