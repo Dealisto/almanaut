@@ -2,7 +2,7 @@
 
 # The inventory model
 
-Inventory entities share — search, tags,
+Inventory entities share search, tags,
 relationships, change history, journal, custom fields, attachments, the
 [JSON API](api.md), and [CSV import](export-import.md#additive-csv-import).
 Every list page can also be [filtered, sorted, saved as a view, and edited in

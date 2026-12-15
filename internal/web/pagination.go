@@ -140,6 +140,11 @@ func (rs resource[T]) listPage(req *http.Request, d handlerDeps, p pagination, c
 		}
 		result.Items = append(result.Items, item)
 	}
+	if controls && rs.decorateList != nil {
+		if err := rs.decorateList(req.Context(), tx, result.Items, ids); err != nil {
+			return result, err
+		}
+	}
 	result.Values, err = cf.ValuesForEntities(rs.sing, ids)
 	if err != nil {
 		return result, err

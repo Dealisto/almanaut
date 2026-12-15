@@ -1,11 +1,13 @@
 package web
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Dealisto/almanaut/internal/domain"
 	"github.com/Dealisto/almanaut/internal/store"
@@ -53,6 +55,17 @@ func automationResource(automations *store.AutomationRepo, hosts *store.HostRepo
 				return nil, err
 			}
 			return map[string]any{"Hosts": list, "Kinds": domain.SchedulerKinds, "MaxInterval": domain.MaxAutomationIntervalMinutes}, nil
+		},
+		decorateList: func(ctx context.Context, tx *sql.Tx, items []domain.Automation, ids []int64) error {
+			latest, err := store.AutomationPageRuns(ctx, tx, ids)
+			if err != nil {
+				return err
+			}
+			now := time.Now()
+			for i, a := range items {
+				items[i].RunState, _ = domain.AutomationRunHealth(a, latest[a.ID], now)
+			}
+			return nil
 		},
 		newItem:  domain.Automation{Enabled: true, SchedulerKind: "systemd"},
 		listTmpl: "automations.html", formTmpl: "automation_form.html",

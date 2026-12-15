@@ -20,6 +20,8 @@ type Automation struct {
 	ExpectedIntervalMinutes int64  `yaml:"expected_interval_minutes" json:"expected_interval_minutes"`
 	AlertsEnabled           bool   `yaml:"alerts_enabled" json:"alerts_enabled"`
 
+	RunState string `yaml:"-" json:"-"` // derived for inventory lists
+
 	// MonitoringSince is the start of the current monitoring policy in UTC.
 	MonitoringSince string `yaml:"-" json:"-"`
 }

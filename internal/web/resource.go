@@ -76,29 +76,30 @@ func (record mutationEffects) apply(d handlerDeps, actor string, events *[]webho
 // resource describes one entity. Only entity-specific behavior lives here;
 // all plumbing is in the generic methods below.
 type resource[T validatable] struct {
-	name       string // route base, e.g. "hosts"
-	sing       string // singular type key, e.g. "host" (relationships, tags, headings)
-	title      string // list page title, e.g. "Hosts"
-	heading    string // singular heading prefix, e.g. "Host" → "Host: name"
-	repo       crud[T]
-	parse      func(get func(string) string, id int64) T // field getter → T; id==0 for create
-	label      func(T) string                            // name shown in catalog/detail heading
-	id         func(T) int64
-	setID      func(item *T, id int64) // writes the id back onto a decoded/parsed T (JSON writes)
-	notes      func(T) string
-	fields     func(T) []fieldRow                                // detail-page rows
-	search     []string                                          // trusted SQL expressions matched by global search
-	query      store.InventoryQuery                              // SQL projection for lists and search
-	ipam       func(T) *ipamSection                              // optional; nil for all but network
-	children   func(T, entityCatalog) (*childrenSection, error)  // optional; nil for all but Site/Location
-	elevation  func(T, entityCatalog) (*elevationSection, error) // optional; only Rack
-	probe      func(T) *probeSection                             // optional; only certificates
-	agent      func(T, entityCatalog) *agentSection              // optional; only host
-	newItem    T                                                 // zero value with form defaults
-	listTmpl   string                                            // "hosts.html"
-	formTmpl   string                                            // "host_form.html"
-	loadExtras func() (map[string]any, error)                    // fallible form lookups, preferred when set
-	extras     func() map[string]any                             // form selects (Types, Kinds…); may be nil
+	name         string // route base, e.g. "hosts"
+	sing         string // singular type key, e.g. "host" (relationships, tags, headings)
+	title        string // list page title, e.g. "Hosts"
+	heading      string // singular heading prefix, e.g. "Host" → "Host: name"
+	repo         crud[T]
+	parse        func(get func(string) string, id int64) T // field getter → T; id==0 for create
+	label        func(T) string                            // name shown in catalog/detail heading
+	id           func(T) int64
+	setID        func(item *T, id int64) // writes the id back onto a decoded/parsed T (JSON writes)
+	notes        func(T) string
+	fields       func(T) []fieldRow                                // detail-page rows
+	search       []string                                          // trusted SQL expressions matched by global search
+	query        store.InventoryQuery                              // SQL projection for lists and search
+	ipam         func(T) *ipamSection                              // optional; nil for all but network
+	children     func(T, entityCatalog) (*childrenSection, error)  // optional; nil for all but Site/Location
+	elevation    func(T, entityCatalog) (*elevationSection, error) // optional; only Rack
+	probe        func(T) *probeSection                             // optional; only certificates
+	agent        func(T, entityCatalog) *agentSection              // optional; only host
+	newItem      T                                                 // zero value with form defaults
+	decorateList func(context.Context, *sql.Tx, []T, []int64) error
+	listTmpl     string                         // "hosts.html"
+	formTmpl     string                         // "host_form.html"
+	loadExtras   func() (map[string]any, error) // fallible form lookups, preferred when set
+	extras       func() map[string]any          // form selects (Types, Kinds…); may be nil
 
 	// restoreDraft fills omitted fields when a failed edit is redisplayed.
 	// Explicitly submitted values must remain in the draft.
