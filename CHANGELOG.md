@@ -43,9 +43,9 @@ details are listed there.
   format, so retain a pre-upgrade database backup for rollback.
 
 ### Fixed
-- Preserve the original timer mapping across reboots and restored storage. Verify the first deadline before changing a systemd schedule.
-- Give resumed jobs a new reporting interval, notify on stale pause observations, and require an administrator to acknowledge a protected detach and clear retained evidence.
-- Add offline clock recovery for the host helper, retain conflicting receipts locally, and recheck the issuing administrator before each request delivery.
+- Preserve the original timer mapping across reboots and restored storage. Check atomic rename support and the first deadline before changing a systemd schedule. Accept safe minimum intervals and allow an explicit resume to catch up after a missed run.
+- Give resumed jobs a new reporting interval, keep the last known pause visible when confirmation expires, and let administrators acknowledge a protected detach and clear retained evidence even with control disabled.
+- Recover corrupt or future-dated clock checkpoints offline, retain conflicting receipts locally, and recheck the issuing administrator before each request delivery.
 - Preserve caller-exported variables in jobs launched by the automation reporting wrapper.
 - Deliver each automation failure episode once per destination across start reports, notification outages and run-history pruning.
 - Remove retired private script data from the live database and WAL in the background. Inventory saves complete while cleanup is pending. Retry interrupted cleanup with backoff and rebuild only databases that could contain older script remnants.
