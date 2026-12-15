@@ -5,7 +5,7 @@
     <h1>{{.Heading}}</h1><p class="page-description">Details, connections and the history behind this record.</p>
   </div>
   <div class="ph-actions">
-    {{if and (eq .EntityType "automation") currentUser isAdmin}}<a class="btn" href="/automations/{{.EntityID}}/script">Private script copy</a>{{end}}
+    {{if and (eq .EntityType "automation") currentUser isAdmin}}<a class="btn" href="/automations/{{.EntityID}}/script">Private script copy</a>{{with .Children}}{{if .ControlPath}}<a class="btn" href="{{.ControlPath}}">Timer control</a>{{end}}{{end}}{{end}}
     {{if canWrite}}<a class="btn btn-primary" href="{{listFormURL .ListURL .EditURL}}">Edit</a>{{end}}
     <a class="btn" data-list-return href="{{listReturnURL .ListURL}}">Back to list</a>
   </div>

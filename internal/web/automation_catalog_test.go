@@ -14,7 +14,7 @@ import (
 )
 
 func TestAutomationCatalogFields(t *testing.T) {
-	rs := automationResource(nil, nil)
+	rs := automationResource(nil, nil, false)
 	fields := []string{"id", "name", "description", "host_id", "scheduler_kind", "schedule", "script_path", "notes", "enabled", "alerts_enabled", "expected_interval_minutes"}
 	csv := csvFields(rs.newItem)
 	schema := rs.apiResource().Schema.Properties
@@ -54,7 +54,7 @@ func TestAutomationCatalogUnlinksHostWithHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rs := automationResource(jobs, hosts)
+	rs := automationResource(jobs, hosts, false)
 	id, err := jobs.Create(domain.Automation{Name: "Refresh", HostID: &host.ID, SchedulerKind: "cron"})
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func TestAutomationCatalogUnlinksHostWithHistory(t *testing.T) {
 
 func TestAutomationCatalogForm(t *testing.T) {
 	id := int64(19)
-	rs := automationResource(nil, nil)
+	rs := automationResource(nil, nil, false)
 	for _, tc := range []struct {
 		name   string
 		hostID *int64

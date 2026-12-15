@@ -38,6 +38,7 @@ type Config struct {
 	NtfyURL                 string        // ALMANAUT_NTFY_URL — ntfy topic URL; empty disables notifications
 	NtfyToken               string        // ALMANAUT_NTFY_TOKEN — optional bearer for a protected topic
 	DiscordWebhookURL       string        // ALMANAUT_DISCORD_WEBHOOK_URL — Discord incoming-webhook URL; empty disables the channel
+	AutomationControl       bool          // ALMANAUT_AUTOMATION_CONTROL enables dedicated helper pairings
 	AutomationAlertInterval time.Duration // ALMANAUT_AUTOMATION_ALERT_INTERVAL — time between automation health checks
 	NotifyWithinDays        int           // ALMANAUT_NOTIFY_WITHIN_DAYS — "expiring soon" window
 	NotifyInterval          time.Duration // ALMANAUT_NOTIFY_INTERVAL — how often the scheduler checks
@@ -127,6 +128,7 @@ func Load() (Config, error) {
 		NtfyURL:                       getenv("ALMANAUT_NTFY_URL", ""),
 		NtfyToken:                     ntfyToken,
 		DiscordWebhookURL:             discordWebhookURL,
+		AutomationControl:             getenvBool("ALMANAUT_AUTOMATION_CONTROL", false),
 		AutomationAlertInterval:       getenvDuration("ALMANAUT_AUTOMATION_ALERT_INTERVAL", time.Minute),
 		NotifyWithinDays:              getenvInt("ALMANAUT_NOTIFY_WITHIN_DAYS", 30),
 		NotifyInterval:                getenvDuration("ALMANAUT_NOTIFY_INTERVAL", 24*time.Hour),
