@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 
@@ -88,15 +89,15 @@ func (t fileTrust) config(path string) (Config, error) {
 	return c, c.validate()
 }
 
+var controlCredential = regexp.MustCompile(`^almctl_[A-Za-z0-9_-]+$`)
+
 func (t fileTrust) token(path string) (string, error) {
 	b, err := t.read(path, 512)
 	if err != nil {
 		return "", err
 	}
 	s := strings.TrimSuffix(strings.TrimSuffix(string(b), "\n"), "\r")
-	if len(s) == 0 || strings.IndexFunc(s, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-._~+/=", r))
-	}) != -1 {
+	if !controlCredential.MatchString(s) {
 		return "", errors.New("invalid control token file")
 	}
 	return s, nil

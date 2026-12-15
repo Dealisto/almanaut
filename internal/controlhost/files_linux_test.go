@@ -71,7 +71,7 @@ func TestRejectUnsafeFileAncestorsAndTypes(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := filepath.Join(private, "token")
-	writePrivate(t, p, []byte("test"))
+	writePrivate(t, p, []byte("almctl_fixture"))
 	alias := filepath.Join(trust.root, "alias")
 	if err := os.Symlink(private, alias); err != nil {
 		t.Fatal(err)
@@ -91,5 +91,16 @@ func TestRejectUnsafeFileAncestorsAndTypes(t *testing.T) {
 	}
 	if _, err := trust.token(p); err == nil {
 		t.Fatal("group-writable ancestor accepted")
+	}
+}
+
+func TestDedicatedControlCredential(t *testing.T) {
+	f := setupFixture(t)
+	path := f.config.Jobs[0].TokenFile
+	for _, s := range []string{"alm_regular_token", "almctl_", "almctl_ok\nAuthorization: data", "almctl_ok extra"} {
+		writePrivate(t, path, []byte(s))
+		if _, err := f.h.files.token(path); err == nil {
+			t.Fatal("accepted invalid or unrelated credential")
+		}
 	}
 }

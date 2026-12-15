@@ -65,7 +65,7 @@ func setupFixture(t *testing.T) *fixture {
 	f.h = &helper{files: trust, stateDir: state, configPath: filepath.Join(dir, "config.json"), backend: f.units,
 		now: func() time.Time { return f.clock }}
 	f.writeConfig(t)
-	writePrivate(t, j.TokenFile, []byte("control-test-token\n"))
+	writePrivate(t, j.TokenFile, []byte("almctl_fixture\n"))
 	return f
 }
 
@@ -140,7 +140,7 @@ func TestLostAcknowledgmentRedeliveryAndRevocation(t *testing.T) {
 	polls := 0
 	f.serve(t, func(p ctrl.Poll, token string) (int, ctrl.Reply, error) {
 		polls++
-		if polls <= 5 && token != "Bearer control-test-token" {
+		if polls <= 5 && token != "Bearer almctl_fixture" {
 			t.Errorf("unexpected credential")
 		}
 		if polls >= 2 && polls <= 5 {
@@ -161,7 +161,7 @@ func TestLostAcknowledgmentRedeliveryAndRevocation(t *testing.T) {
 		case 4, 5:
 			return http.StatusUnauthorized, ctrl.Reply{}, nil
 		default:
-			if p.Receipt != nil || token != "Bearer replacement" {
+			if p.Receipt != nil || token != "Bearer almctl_replacement" {
 				t.Error("receipt or credential crossed grant rotation")
 			}
 			return 200, ctrl.Reply{}, nil
@@ -175,7 +175,7 @@ func TestLostAcknowledgmentRedeliveryAndRevocation(t *testing.T) {
 			t.Fatal("pending receipt lost")
 		}
 	}
-	writePrivate(t, f.config.Jobs[0].TokenFile, []byte("replacement"))
+	writePrivate(t, f.config.Jobs[0].TokenFile, []byte("almctl_replacement"))
 	if err := f.h.cycle(t.Context(), "archive"); err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +284,7 @@ func TestLocalRevocationDuringDelivery(t *testing.T) {
 					return 200, ctrl.Reply{}, nil
 				}
 				if rotate {
-					writePrivate(t, f.config.Jobs[0].TokenFile, []byte("rotated"))
+					writePrivate(t, f.config.Jobs[0].TokenFile, []byte("almctl_rotated"))
 				} else {
 					f.config.Jobs[0].Actions = []string{"pause"}
 					f.config.Jobs[0].Forms = nil
@@ -408,13 +408,13 @@ func TestCopiedCredentialCannotSendAnotherTargetsObservation(t *testing.T) {
 	other.TokenFile = filepath.Join(f.h.files.root, "other.token")
 	f.config.Jobs = append(f.config.Jobs, other)
 	f.writeConfig(t)
-	writePrivate(t, other.TokenFile, []byte("control-test-token"))
+	writePrivate(t, other.TokenFile, []byte("almctl_fixture"))
 	for _, target := range []string{"archive", "second"} {
 		if _, err := f.h.pairing(target); err == nil {
 			t.Fatal("copied grant accepted")
 		}
 	}
-	writePrivate(t, other.TokenFile, []byte("different-grant"))
+	writePrivate(t, other.TokenFile, []byte("almctl_different"))
 	if _, err := f.h.pairing("second"); err != nil {
 		t.Fatal(err)
 	}
