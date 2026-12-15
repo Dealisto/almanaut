@@ -11,8 +11,8 @@ details are listed there.
 ## [Unreleased]
 
 ### Added
-- Allow administrators to request a schedule change, pause, resume or immediate run for a locally allowlisted systemd timer. Show observed state and audit each request and outcome.
-- Track scheduled automations, run outcomes and reporting deadlines. Administrators can enable private script copies with a separate write-only upload credential.
+- Allow administrators to request a schedule change, pause, resume or immediate run for a locally allowlisted systemd timer. Show observed state, synchronize the documented schedule, and audit each request and outcome.
+- Track scheduled automations, prioritize failed and late jobs in Needs attention, and filter the inventory by status. Administrators can enable private script copies with a separate write-only upload credential.
 - Add a centralized discovery deviations page using persisted successful source
   observations, source failures, filters and fresh confirmation before updates.
 - Add transactional CSV preview with patch/replace modes, expiring per-user

@@ -2,6 +2,8 @@
 
 Use **Infrastructure → Automations** to document a scheduled job. Select its host and scheduler, describe the schedule in its original notation, and record whether the job is enabled. A script path is a label for operators. The Connections tab links a job to services, hosts and backup records.
 
+The list puts failed, late and paused jobs first. Use the status filter to narrow it. A job’s detail page shows its last report, the next activation when known, and any differences from the schedule observed on its host. Displayed times use your browser’s time zone and include elapsed time. Hover over the timestamp for the exact UTC value.
+
 Set an expected interval in minutes, including enough margin for execution and reporting. Open the record's run history to inspect individual outcomes. A start report marks a run as running. A terminal report records success or failure. Monitoring uses elapsed time, including across daylight-saving changes. An expired reporting window can flag a job even when its host is offline. Enable alerts on the automation and configure a notification destination to receive incidents. [Run reporting examples](automation-reporting.md)
 
 ## Private script copies
