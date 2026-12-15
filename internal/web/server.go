@@ -308,7 +308,8 @@ func New(cfg Config) http.Handler {
 		newItem:  domain.Port{OwnerType: "hardware"},
 		listTmpl: "ports.html", formTmpl: "port_form.html",
 	}
-	automationRS := automationResource(automations, hosts, cfg.AutomationControl && cfg.AuthEnabled)
+	controlEnabled := cfg.AutomationControl && cfg.AuthEnabled
+	automationRS := automationResource(automations, hosts, controlEnabled)
 	hostRS.captureEffects = hostAutomationEffects(automations, automationRS)
 	portRS.captureEffects = portConnectionEffects(ports, portRS)
 	nicRS.captureEffects = nicPortEffects(ports, portRS)
@@ -998,7 +999,7 @@ func New(cfg Config) http.Handler {
 			if cfg.AuthEnabled {
 				r.Use(requireWrite)
 			}
-			r.Get("/", dashboard(repos, relationships, cat, changelog, cfg.StaleAfterDays))
+			r.Get("/", dashboard(repos, relationships, cat, changelog, cfg.StaleAfterDays, controlEnabled))
 			for _, rs := range resources {
 				rs.mount(r, deps)
 			}
@@ -1025,7 +1026,7 @@ func New(cfg Config) http.Handler {
 			r.Get("/topology", topologyPage(db, cat))
 			r.Get("/topology.svg", topologyDownload(db, cat))
 			r.Get("/history", history(cat, changelog))
-			r.Get("/checks", healthChecks(services, certificates, hardware, subscriptions, relationships))
+			r.Get("/checks", healthChecks(repos, relationships, cat, controlEnabled))
 			r.Get("/backups/{id}/runs", backupRunsPage(db))
 			r.Get("/automations/{id}/runs", automationRunsPage(db))
 			r.Get("/health-report", healthReport(repos, relationships, cat, changelog, cfg.StaleAfterDays))
@@ -1174,6 +1175,7 @@ func impactView(rels *store.RelationshipRepo, cat entityCatalog) http.HandlerFun
 }
 
 type checksPageData struct {
+	AutomationGroups   []attentionGroup
 	Title              string
 	WithinDays         int
 	UnbackedServices   []domain.Service
@@ -1182,25 +1184,25 @@ type checksPageData struct {
 	RenewalsDue        []domain.Subscription
 }
 
-func healthChecks(services *store.ServiceRepo, certs *store.CertificateRepo, hardware *store.HardwareRepo, subscriptions *store.SubscriptionRepo, rels *store.RelationshipRepo) http.HandlerFunc {
+func healthChecks(repos entityRepos, rels *store.RelationshipRepo, cat entityCatalog, controlEnabled bool) http.HandlerFunc {
 	const withinDays = 30
 	return func(w http.ResponseWriter, req *http.Request) {
-		svcList, err := services.List()
+		svcList, err := repos.services.List()
 		if err != nil {
 			serverError(w, req, err)
 			return
 		}
-		certList, err := certs.List()
+		certList, err := repos.certificates.List()
 		if err != nil {
 			serverError(w, req, err)
 			return
 		}
-		hwList, err := hardware.List()
+		hwList, err := repos.hardware.List()
 		if err != nil {
 			serverError(w, req, err)
 			return
 		}
-		subList, err := subscriptions.List()
+		subList, err := repos.subscriptions.List()
 		if err != nil {
 			serverError(w, req, err)
 			return
@@ -1210,13 +1212,20 @@ func healthChecks(services *store.ServiceRepo, certs *store.CertificateRepo, har
 			serverError(w, req, err)
 			return
 		}
+		now := time.Now()
+		automationGroups, err := automationAttentionGroups(req.Context(), cat, controlEnabled, now)
+		if err != nil {
+			serverError(w, req, err)
+			return
+		}
 		render(w, req, "checks.html", checksPageData{
+			AutomationGroups:   automationGroups,
 			Title:              "Checks",
 			WithinDays:         withinDays,
 			UnbackedServices:   domain.ServicesWithoutBackup(svcList, relList),
-			ExpiringCerts:      domain.ExpiringSoon(certList, time.Now(), withinDays),
-			ExpiringWarranties: domain.WarrantyExpiring(hwList, time.Now(), withinDays),
-			RenewalsDue:        domain.RenewalsDue(subList, time.Now(), withinDays),
+			ExpiringCerts:      domain.ExpiringSoon(certList, now, withinDays),
+			ExpiringWarranties: domain.WarrantyExpiring(hwList, now, withinDays),
+			RenewalsDue:        domain.RenewalsDue(subList, now, withinDays),
 		})
 	}
 }
