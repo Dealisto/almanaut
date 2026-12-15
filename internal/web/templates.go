@@ -19,11 +19,12 @@ var pages = func() map[string]*template.Template {
 		m[page] = template.Must(
 			template.New("layout.html").
 				Funcs(template.FuncMap{
-					"icon":          uiIcon,
-					"initials":      initials,
-					"displayTime":   displayTime,
-					"controlTime":   controlTime,
-					"dateInputType": dateInputType,
+					"icon":                  uiIcon,
+					"initials":              initials,
+					"displayTime":           displayTime,
+					"automationPauseNotice": automationPauseNotice,
+					"controlTime":           controlTime,
+					"dateInputType":         dateInputType,
 					"optionalID": func(id *int64) int64 {
 						if id == nil {
 							return 0

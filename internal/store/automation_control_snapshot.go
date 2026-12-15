@@ -76,19 +76,19 @@ func AutomationPagePauses(ctx context.Context, tx *sql.Tx, ids []int64, items []
 		index[a.ID] = i
 	}
 	return eachIDBatch(ids, func(placeholders string, args []any) error {
-		rows, err := tx.QueryContext(ctx, `SELECT automation_id,since,actor FROM automation_control_pauses WHERE automation_id IN (`+placeholders+")", args...)
+		rows, err := tx.QueryContext(ctx, `SELECT automation_id,since,actor,observed_at FROM automation_control_pauses WHERE automation_id IN (`+placeholders+")", args...)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var id, since int64
+			var id, since, observedAt int64
 			var actor string
-			if err := rows.Scan(&id, &since, &actor); err != nil {
+			if err := rows.Scan(&id, &since, &actor, &observedAt); err != nil {
 				return err
 			}
 			i := index[id]
-			items[i].PausedSince, items[i].PausedBy = since, actor
+			items[i].PausedSince, items[i].PausedBy, items[i].PauseObservedAt = since, actor, observedAt
 		}
 		return rows.Err()
 	})
@@ -116,4 +116,14 @@ func AutomationPauseIDs(ctx context.Context, db *sql.DB) (map[int64]bool, error)
 		paused[id] = true
 	}
 	return paused, rows.Err()
+}
+
+// LoadPause reads the observation displayed on the public automation detail.
+func (r *AutomationRepo) LoadPause(a *domain.Automation) error {
+	err := r.db.QueryRow("SELECT since,actor,observed_at FROM automation_control_pauses WHERE automation_id=?", a.ID).
+		Scan(&a.PausedSince, &a.PausedBy, &a.PauseObservedAt)
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	return err
 }

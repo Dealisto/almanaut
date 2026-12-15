@@ -21,7 +21,7 @@
   <p>Last poll: {{if .LastPoll}}{{controlTime .LastPoll}}{{else}}Never{{end}}</p>
   {{with .Observed}}
   <p>Observed {{controlTime $.ObservedAt}} ({{$.ObservedAge}} ago).</p>
-  {{if $.NeedsObservation}}<p><strong>Awaiting a new observation after a timer change. The values below describe the previous observation.</strong></p>{{else if .Paused}}<p><strong>Paused since {{controlTime .PausedSince}} by {{$.PausedBy}}</strong></p>{{end}}
+  {{if $.NeedsObservation}}<p><strong>Awaiting a new observation after a timer change. The values below describe the previous observation.</strong></p>{{else if $.PauseNotice}}<p><strong>{{$.PauseNotice}}</strong></p>{{end}}
   <dl class="def-grid">
     <div class="field-pair"><dt>Timer</dt><dd>{{if .Enabled}}Enabled{{else}}Disabled{{end}}{{if .Paused}}, paused{{end}}</dd></div>
     <div class="field-pair"><dt>Service</dt><dd>{{if .Running}}Running{{else}}Idle{{end}}</dd></div>

@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Automation documents a scheduled job. Its schedule and script path are
@@ -20,14 +21,17 @@ type Automation struct {
 	ExpectedIntervalMinutes int64  `yaml:"expected_interval_minutes" json:"expected_interval_minutes"`
 	AlertsEnabled           bool   `yaml:"alerts_enabled" json:"alerts_enabled"`
 
-	PausedSince int64  `yaml:"-" json:"-"`
-	PausedBy    string `yaml:"-" json:"-"`
-	RunState    string `yaml:"-" json:"-"` // derived for inventory lists
+	PauseObservedAt int64  `yaml:"-" json:"-"`
+	PausedSince     int64  `yaml:"-" json:"-"`
+	PausedBy        string `yaml:"-" json:"-"`
+	RunState        string `yaml:"-" json:"-"` // derived for inventory lists
 
 	// MonitoringSince is the start of the current monitoring policy in UTC.
 	MonitoringSince string `yaml:"-" json:"-"`
 	ResumedAt       string `yaml:"-" json:"-"` // server time of the last confirmed resume
 }
+
+const AutomationObservationFreshness = 5 * time.Minute
 
 var SchedulerKinds = []string{"systemd", "cron", "proxmox", "other"}
 

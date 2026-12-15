@@ -11,6 +11,7 @@
   </div>
 </div>
 
+{{with .Children}}{{with .PauseNotice}}<p class="notice"><strong>{{.}}</strong></p>{{end}}{{end}}
 <nav class="detail-tabs" aria-label="Record sections"><a href="#overview" class="active">Overview</a><a href="#connections">Connections</a><a href="#activity">Activity & files</a></nav>
 <div id="overview" data-detail-panel>
 <div class="detail-top">

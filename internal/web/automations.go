@@ -48,6 +48,12 @@ func automationResource(automations *store.AutomationRepo, hosts *store.HostRepo
 				}
 			}
 			section := &childrenSection{Title: "Job details", Items: items}
+			if controlEnabled {
+				if err := automations.LoadPause(&a); err != nil {
+					return nil, err
+				}
+				section.PauseNotice = automationPauseNotice(a)
+			}
 			if controlEnabled && a.SchedulerKind == "systemd" {
 				section.ControlPath = cat.path("automation", a.ID) + "/control"
 			}
