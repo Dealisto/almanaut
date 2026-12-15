@@ -7,21 +7,13 @@ import (
 	"fmt"
 )
 
-var ErrScriptCleanupPending = errors.New("private script database file cleanup is pending")
-
-// CleanupAutomationScripts runs after a mutation commits, and at startup and
-// periodically for interrupted or busy attempts. Only a successful TRUNCATE
-// checkpoint can retire the intent: a passive checkpoint can leave old frames
+// CleanupAutomationScripts processes committed retirements in the background.
+// Only a successful TRUNCATE checkpoint can retire the intent. A passive checkpoint can leave old frames
 // in the WAL, and a busy checkpoint returns a status row even without an error.
-func CleanupAutomationScripts(ctx context.Context, db *sql.DB) (err error) {
-	defer func() {
-		if err != nil {
-			err = errors.Join(ErrScriptCleanupPending, err)
-		}
-	}()
+func CleanupAutomationScripts(ctx context.Context, db *sql.DB) error {
 	var generation int64
 	var rebuild bool
-	err = db.QueryRowContext(ctx, `SELECT generation,rebuild FROM automation_script_cleanup
+	err := db.QueryRowContext(ctx, `SELECT generation,rebuild FROM automation_script_cleanup
 		WHERE id=1 AND completed<generation`).Scan(&generation, &rebuild)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -58,13 +50,4 @@ func CleanupAutomationScripts(ctx context.Context, db *sql.DB) (err error) {
 		return errors.New("another script retirement committed during cleanup")
 	}
 	return err
-}
-
-// Standalone repo mutations have committed. A tx-bound caller finishes
-// cleanup once after the entire inventory transaction and webhook dispatch.
-func cleanupAfterScriptMutation(db DBTX) error {
-	if pool, ok := db.(*sql.DB); ok {
-		return CleanupAutomationScripts(context.Background(), pool)
-	}
-	return nil
 }

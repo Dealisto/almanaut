@@ -162,7 +162,7 @@ func (r *HostRepo) Delete(id int64) error {
 		}
 		return fmt.Errorf("delete host: %w", err)
 	}
-	return cleanupAfterScriptMutation(r.db)
+	return nil
 }
 
 func scanHost(s scanner) (domain.Host, error) {

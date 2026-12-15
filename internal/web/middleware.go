@@ -174,9 +174,6 @@ func serverError(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func serverFailure(err error) (int, string) {
-	if errors.Is(err, store.ErrScriptCleanupPending) {
-		return http.StatusServiceUnavailable, "changes were saved. Private script database cleanup is pending. Check the cleanup task before repeating the operation."
-	}
 	if errors.Is(err, store.ErrWebhookBacklog) {
 		return http.StatusServiceUnavailable, "webhook delivery backlog is full; no changes were saved; retry later or ask an administrator to check webhook endpoints"
 	}

@@ -6,9 +6,8 @@ CREATE TABLE automation_script_cleanup (
     completed INTEGER NOT NULL,
     rebuild INTEGER NOT NULL
 );
--- Retired copies from before secure_delete may occupy free pages or slack
--- within live pages. A one-time VACUUM also removes these unknown remnants.
-INSERT INTO automation_script_cleanup VALUES (1, 1, 0, 1);
+-- Migrate requests a rebuild only when script storage predates this upgrade.
+INSERT INTO automation_script_cleanup VALUES (1, 0, 0, 0);
 
 CREATE TRIGGER automation_script_removed AFTER DELETE ON automation_scripts BEGIN
     UPDATE automation_script_cleanup SET generation=generation+1 WHERE id=1;

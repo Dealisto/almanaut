@@ -326,7 +326,7 @@ func (rs resource[T]) prepareCSVPreview(ctx context.Context, d handlerDeps, r io
 			return csvApplyResult{}, err
 		}
 		d.webhooks.Dispatch(events...)
-		return result, rs.finishScriptCleanup(ctx, d.db)
+		return result, nil
 	}
 	return prepared, nil, nil
 }
