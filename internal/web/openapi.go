@@ -696,7 +696,7 @@ func controlSchema(t reflect.Type) *oaSchema {
 		s.Properties.vals["action"].Enum = []string{"pause", "resume", "run_now", "reschedule"}
 		s.Properties.vals["schedule"].Description = "Required for reschedule. Omit for other actions."
 	case reflect.TypeOf(automationcontrol.Receipt{}):
-		s.Properties.vals["code"].Enum = []string{"applied", "denied", "busy", "expired", "uncertain", "failed"}
+		s.Properties.vals["code"].Enum = []string{"applied", "denied", "busy", "expired", "uncertain", "failed", automationcontrol.ScheduleTooSoon}
 	}
 	return s
 }

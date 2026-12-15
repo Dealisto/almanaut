@@ -36,7 +36,10 @@ func EnableAutomationScript(ctx context.Context, db *sql.DB, id int64, hash stri
 // DisableAutomationScript removes the credential and private content atomically.
 func DisableAutomationScript(ctx context.Context, db *sql.DB, id int64) error {
 	_, err := db.ExecContext(ctx, "DELETE FROM automation_scripts WHERE automation_id=?", id)
-	return err
+	if err != nil {
+		return err
+	}
+	return CleanupAutomationScripts(ctx, db)
 }
 
 // CanUploadAutomationScript checks consent before the HTTP handler reads a script.
@@ -52,7 +55,7 @@ var ErrOlderScriptCopy = errors.New("a newer or conflicting copy has already bee
 // PutAutomationScript rechecks the credential and capture order in the write transaction.
 // Equal timestamps with the same digest are safe retries.
 func PutAutomationScript(ctx context.Context, db *sql.DB, id int64, hash, capturedAt, digest, source string) error {
-	return WithTxContext(ctx, db, func(tx *sql.Tx) error {
+	err := WithTxContext(ctx, db, func(tx *sql.Tx) error {
 		var previous, previousDigest string
 		err := tx.QueryRowContext(ctx, `SELECT captured_at,digest FROM automation_scripts WHERE automation_id=? AND upload_hash=?`, id, hash).Scan(&previous, &previousDigest)
 		if err != nil {
@@ -67,4 +70,8 @@ func PutAutomationScript(ctx context.Context, db *sql.DB, id int64, hash, captur
 		_, err = tx.ExecContext(ctx, `UPDATE automation_scripts SET captured_at=?,digest=?,source=? WHERE automation_id=?`, capturedAt, digest, source, id)
 		return err
 	})
+	if err != nil {
+		return err
+	}
+	return CleanupAutomationScripts(ctx, db)
 }

@@ -200,6 +200,8 @@ func (o Observation) Validate() error {
 	return nil
 }
 
+const ScheduleTooSoon = "schedule_too_soon"
+
 type Receipt struct {
 	ID   string `json:"id"`
 	Code string `json:"code"`
@@ -210,7 +212,7 @@ func (r Receipt) Validate() error {
 		return errors.New("invalid receipt ID")
 	}
 	switch r.Code {
-	case "applied", "denied", "busy", "expired", "uncertain", "failed":
+	case "applied", "denied", "busy", "expired", "uncertain", "failed", ScheduleTooSoon:
 		return nil
 	default:
 		return errors.New("invalid receipt outcome")
