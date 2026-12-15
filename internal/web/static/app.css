@@ -216,6 +216,12 @@ form.stack textarea{min-height:110px;resize:vertical}
 .login-divider::before,.login-divider::after{content:"";flex:1;border-top:1px solid var(--border)}
 
 /* Panels, badges and dashboard. */
+.automation-overview .panel-head h2{display:flex;align-items:center;gap:10px}
+.automation-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:16px;margin:16px 0}
+.automation-facts dt{color:var(--muted);font-size:12px}
+.automation-facts dd{margin:4px 0 0}
+.automation-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:16px}
+
 .panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);padding:23px;margin-bottom:24px;min-width:0}
 .panel .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 18px}
 .panel-head h2{margin:0}

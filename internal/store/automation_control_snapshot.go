@@ -30,25 +30,9 @@ func AutomationControlSnapshot(ctx context.Context, db *sql.DB, id int64, now ti
 		return s, err
 	}
 	defer tx.Rollback()
-	s.Automation, err = NewAutomationRepo(db).GetTx(tx, id)
-	if err != nil {
+	s, err = readAutomationObservation(ctx, db, tx, id, true)
+	if err != nil || s.PairingID == 0 {
 		return s, err
-	}
-	var observation string
-	err = tx.QueryRowContext(ctx, `SELECT g.id,g.target,g.last_poll,g.observed_at,g.observation,g.needs_observation,coalesce(p.actor,'unknown (host)')
-		FROM automation_control_grants g LEFT JOIN automation_control_pauses p ON p.automation_id=g.automation_id
-		WHERE g.automation_id=?`, id).Scan(&s.PairingID, &s.Target, &s.LastPoll, &s.ObservedAt, &observation, &s.NeedsObservation, &s.PausedBy)
-	if err == sql.ErrNoRows {
-		return s, nil
-	}
-	if err != nil {
-		return s, err
-	}
-	if observation != "" {
-		s.Observed = &ctrl.Observation{}
-		if err := ctrl.Decode([]byte(observation), s.Observed); err != nil {
-			return s, err
-		}
 	}
 	// Show the deadline immediately, even between cleanup passes.
 	rows, err := tx.QueryContext(ctx, `SELECT action,actor,issued_at,CASE
@@ -68,6 +52,48 @@ func AutomationControlSnapshot(ctx context.Context, db *sql.DB, id int64, now ti
 		s.Recent = append(s.Recent, q)
 	}
 	return s, rows.Err()
+}
+
+// AutomationDetailSnapshot reads inventory, run evidence and observed timer state
+// in one snapshot. Request history and credentials are outside the detail view.
+func AutomationDetailSnapshot(ctx context.Context, db *sql.DB, id int64, control bool) (ControlSnapshot, *domain.BackupRun, error) {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return ControlSnapshot{}, nil, err
+	}
+	defer tx.Rollback()
+	s, err := readAutomationObservation(ctx, db, tx, id, control)
+	if err != nil {
+		return s, nil, err
+	}
+	run, err := LatestAutomationAlertRunTx(ctx, tx, id)
+	return s, run, err
+}
+
+func readAutomationObservation(ctx context.Context, db *sql.DB, tx *sql.Tx, id int64, control bool) (ControlSnapshot, error) {
+	var s ControlSnapshot
+	var err error
+	s.Automation, err = NewAutomationRepo(db).GetTx(tx, id)
+	if err != nil || !control {
+		return s, err
+	}
+	var observation string
+	err = tx.QueryRowContext(ctx, `SELECT g.id,g.target,g.last_poll,g.observed_at,g.observation,g.needs_observation,coalesce(p.actor,'unknown (host)')
+		FROM automation_control_grants g LEFT JOIN automation_control_pauses p ON p.automation_id=g.automation_id
+		WHERE g.automation_id=?`, id).Scan(&s.PairingID, &s.Target, &s.LastPoll, &s.ObservedAt, &observation, &s.NeedsObservation, &s.PausedBy)
+	if err == sql.ErrNoRows {
+		return s, nil
+	}
+	if err != nil {
+		return s, err
+	}
+	if observation != "" {
+		s.Observed = &ctrl.Observation{}
+		if err := ctrl.Decode([]byte(observation), s.Observed); err != nil {
+			return s, err
+		}
+	}
+	return s, nil
 }
 
 func AutomationPagePauses(ctx context.Context, tx *sql.Tx, ids []int64, items []domain.Automation) error {

@@ -1,0 +1,47 @@
+package web
+
+import (
+	"context"
+	"database/sql"
+	"time"
+
+	"github.com/Dealisto/almanaut/internal/domain"
+	"github.com/Dealisto/almanaut/internal/store"
+)
+
+type automationSummary struct {
+	State, LastRun, Result, PausedBy, Documented, HostSchedule      string
+	PausedSince, NextAt, ObservedAt                                 int64
+	ControlAvailable, Paired, Awaiting, ScheduleDrift, EnabledDrift bool
+}
+
+func loadAutomationSummary(ctx context.Context, db *sql.DB, id int64, control bool) (*automationSummary, error) {
+	s, latest, err := store.AutomationDetailSnapshot(ctx, db, id, control)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	state, _ := domain.AutomationRunHealth(s.Automation, latest, now)
+	view := &automationSummary{State: state, Documented: s.Automation.Schedule,
+		ControlAvailable: control && s.Automation.SchedulerKind == "systemd", Paired: s.PairingID != 0,
+		Awaiting: s.NeedsObservation, ObservedAt: s.ObservedAt}
+	if latest != nil {
+		view.LastRun = latest.StartedAt
+		if view.LastRun == "" {
+			view.LastRun = latest.CompletedAt
+		}
+		view.Result = latest.Status
+	}
+	if o := s.Observed; o != nil && !s.NeedsObservation {
+		if o.Paused {
+			view.State, view.PausedSince, view.PausedBy = "paused", o.PausedSince, s.PausedBy
+		} else if o.NextAt > now.Unix() {
+			view.NextAt = o.NextAt
+		}
+		view.ScheduleDrift, view.EnabledDrift = s.ScheduleDiffers(), s.EnablementDiffers()
+		if o.Schedule != nil {
+			view.HostSchedule = o.Schedule.String()
+		}
+	}
+	return view, nil
+}

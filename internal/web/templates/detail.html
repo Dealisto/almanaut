@@ -2,10 +2,10 @@
 <div class="page-header">
   <div class="ph-titles">
     <span class="ph-eyebrow">{{.EntityType}}</span>
-    <h1>{{.Heading}}</h1><p class="page-description">Details, connections and the history behind this record.</p>
+    <h1>{{.Heading}}</h1>{{if not .Automation}}<p class="page-description">Details, connections and the history behind this record.</p>{{end}}
   </div>
   <div class="ph-actions">
-    {{if and (eq .EntityType "automation") currentUser isAdmin}}<a class="btn" href="/automations/{{.EntityID}}/script">Private script copy</a>{{with .Children}}{{if .ControlPath}}<a class="btn" href="{{.ControlPath}}">Timer control</a>{{end}}{{end}}{{end}}
+    {{if and (eq .EntityType "automation") currentUser isAdmin}}<a class="btn" href="/automations/{{.EntityID}}/script">Private script copy</a>{{end}}
     {{if canWrite}}<a class="btn btn-primary" href="{{listFormURL .ListURL .EditURL}}">Edit</a>{{end}}
     <a class="btn" data-list-return href="{{listReturnURL .ListURL}}">Back to list</a>
   </div>
@@ -13,6 +13,30 @@
 
 <nav class="detail-tabs" aria-label="Record sections"><a href="#overview" class="active">Overview</a><a href="#connections">Connections</a><a href="#activity">Activity & files</a></nav>
 <div id="overview" data-detail-panel>
+{{with .Automation}}
+<section class="panel automation-overview" aria-labelledby="automation-status-heading">
+  <div class="panel-head"><h2 id="automation-status-heading">Status {{template "automation-status" .State}}</h2>
+    <a class="text-link" href="{{$.ListURL}}/{{$.EntityID}}/runs">Run history {{icon "arrow"}}</a></div>
+  {{if .PausedSince}}<p><strong>Paused since {{template "automation-time" .PausedSince}} by {{.PausedBy}}</strong></p>{{end}}
+  <dl class="automation-facts">
+    <div><dt>Last run</dt><dd>{{if .LastRun}}{{template "automation-time" .LastRun}}{{else}}Never reported{{end}}</dd></div>
+    <div><dt>Last result</dt><dd>{{if .Result}}{{template "automation-status" .Result}}{{else}}No result yet{{end}}</dd></div>
+    <div><dt>Next run</dt><dd>{{if .PausedSince}}Paused{{else if .NextAt}}{{template "automation-time" .NextAt}}{{else}}Unknown{{end}}</dd></div>
+  </dl>
+  {{if .ObservedAt}}<p class="form-help">Last observed on the host {{template "automation-time" .ObservedAt}}.</p>{{end}}
+  {{if .Awaiting}}<p class="notice">Waiting for the host to confirm its current state.</p>{{end}}
+  {{if .ScheduleDrift}}<p class="notice">The host schedule differs from the documented schedule.{{if .HostSchedule}} On the host: <strong>{{.HostSchedule}}</strong>.{{end}} Documented: <strong>{{if .Documented}}{{.Documented}}{{else}}Unspecified{{end}}</strong>.</p>{{end}}
+  {{if .EnabledDrift}}<p class="notice">The host and inventory disagree about whether the timer is enabled.</p>{{end}}
+  {{if and .ControlAvailable currentUser isAdmin}}<div class="automation-actions">
+    {{if .Paired}}
+      {{if .PausedSince}}<a class="btn" href="{{$.ListURL}}/{{$.EntityID}}/control?action=resume">Resume</a>{{else}}<a class="btn" href="{{$.ListURL}}/{{$.EntityID}}/control?action=pause">Pause</a>{{end}}
+      <a class="btn" href="{{$.ListURL}}/{{$.EntityID}}/control?action=run_now">Run now</a>
+      <a class="btn" href="{{$.ListURL}}/{{$.EntityID}}/control?action=reschedule">Change schedule</a>
+      <a class="text-link" href="{{$.ListURL}}/{{$.EntityID}}/control">Timer control {{icon "arrow"}}</a>
+    {{else}}<a class="btn" href="{{$.ListURL}}/{{$.EntityID}}/control">Pair a host helper</a>{{end}}
+  </div>{{end}}
+</section>
+{{end}}
 <div class="detail-top">
   <section class="panel">
     <h2>At a glance</h2>

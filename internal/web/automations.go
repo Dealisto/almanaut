@@ -37,21 +37,21 @@ func automationResource(automations *store.AutomationRepo, hosts *store.HostRepo
 				{"Expected interval (minutes)", strconv.FormatInt(a.ExpectedIntervalMinutes, 10)}, {"Alerts", yesNo(a.AlertsEnabled)},
 			}
 		},
+		automation: func(ctx context.Context, db *sql.DB, id int64) (*automationSummary, error) {
+			return loadAutomationSummary(ctx, db, id, controlEnabled)
+		},
 		children: func(a domain.Automation, cat entityCatalog) (*childrenSection, error) {
-			items := []childRef{{Label: "Reported runs and job health", Path: cat.path("automation", a.ID) + "/runs"}}
-			if a.HostID != nil {
-				host, err := hosts.Get(*a.HostID)
-				if err == nil {
-					items = append(items, childRef{Label: "Host: " + host.Name, Path: cat.path("host", host.ID)})
-				} else if !errors.Is(err, store.ErrNotFound) {
-					return nil, err
-				}
+			if a.HostID == nil {
+				return nil, nil
 			}
-			section := &childrenSection{Title: "Job details", Items: items}
-			if controlEnabled && a.SchedulerKind == "systemd" {
-				section.ControlPath = cat.path("automation", a.ID) + "/control"
+			host, err := hosts.Get(*a.HostID)
+			if errors.Is(err, store.ErrNotFound) {
+				return nil, nil
 			}
-			return section, nil
+			if err != nil {
+				return nil, err
+			}
+			return &childrenSection{Title: "Host", Items: []childRef{{Label: "Host: " + host.Name, Path: cat.path("host", host.ID)}}}, nil
 		},
 		loadExtras: func() (map[string]any, error) {
 			list, err := hosts.List()
