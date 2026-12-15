@@ -51,6 +51,8 @@ A `schedule_too_soon` receipt means the host could not verify a safe first deadl
 
 The reported schedule comes from the manager's `TimersCalendar` and `TimersMonotonic` properties. The helper reads the timer's enabled state, pause marker, service activity, next deadline and last activation. Zero timestamps indicate that the manager has no value. The system time zone comes from `/etc/localtime` pointing into `/usr/share/zoneinfo`, or UTC when localtime is absent. Calendar times follow the manager's local-zone rules across daylight-saving transitions. For instance, a daily 02:30 job in America/New_York skips the nonexistent spring-forward time. Inspect the next occurrence locally with `systemd-analyze calendar '*-*-* 02:30:00'`. [Timer properties](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html)
 
+If the paired server returns HTTP 409 for a receipt (for example after a database restore), the helper records the conflict in the local journal and ledger, with the request ID and original outcome. It resumes ordinary observation on its next poll. The prior action stays consumed and an uncertain result keeps its local hold. Check the timer and the two histories before authorizing further work. Authentication and connection failures continue to retry the outstanding receipt.
+
 ## Recover after correcting the host clock
 
 If the host clock jumps forward and is then corrected, ordinary polling keeps the highest recorded time and refuses new mutations. First verify the host's time and time synchronization. Install a compatible server and helper. As root, stop polling and establish a fresh request namespace for this helper:

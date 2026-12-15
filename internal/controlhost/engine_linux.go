@@ -101,6 +101,9 @@ func (h *helper) consume(ctx context.Context, p pairing, l *ledger, r ctrl.Reque
 		if prior.Binding != p.key || prior.Digest != sum {
 			return errors.New("request ID reused with different contents or pairing")
 		}
+		if prior.ReceiptConflict {
+			return nil
+		}
 		l.Pending = prior.ID
 		return l.save(path)
 	}
@@ -194,6 +197,17 @@ func (h *helper) exchange(ctx context.Context, p pairing, l *ledger) (ctrl.Reply
 		msg.Receipt = &ctrl.Receipt{ID: rec.ID, Code: rec.Code}
 	}
 	reply, err := poll(ctx, h.client, p.origin, p.token, msg)
+	if errors.Is(err, errReceiptConflict) && msg.Receipt != nil {
+		// Keep the claim, digest and uncertainty hold. Only this rejected
+		// acknowledgement leaves the outgoing queue.
+		l.lookup(msg.Receipt.ID).ReceiptConflict = true
+		l.Pending = ""
+		if err := l.save(h.path(p.job.Target)); err != nil {
+			return ctrl.Reply{}, err
+		}
+		log.Printf("control target=%s request=%s receipt rejected; retained local outcome=%s", p.job.Target, msg.Receipt.ID, msg.Receipt.Code)
+		return ctrl.Reply{}, nil
+	}
 	if err != nil {
 		return reply, err
 	}

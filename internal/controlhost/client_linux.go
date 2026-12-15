@@ -30,6 +30,8 @@ func newClient() *http.Client {
 	}
 }
 
+var errReceiptConflict = errors.New("control server rejected the receipt")
+
 func poll(ctx context.Context, client *http.Client, origin, token string, p ctrl.Poll) (ctrl.Reply, error) {
 	var reply ctrl.Reply
 	address, err := endpoint(origin)
@@ -55,6 +57,9 @@ func poll(ctx context.Context, client *http.Client, origin, token string, p ctrl
 		return reply, errors.New("control server connection failed")
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusConflict && p.Receipt != nil {
+		return reply, errReceiptConflict
+	}
 	if resp.StatusCode != http.StatusOK {
 		return reply, fmt.Errorf("control poll returned HTTP %d", resp.StatusCode)
 	}

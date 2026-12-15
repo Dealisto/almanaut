@@ -24,13 +24,14 @@ const (
 )
 
 type record struct {
-	ID       string         `json:"id"`
-	Code     string         `json:"code"`
-	Action   string         `json:"action"`
-	Schedule *ctrl.Schedule `json:"schedule,omitempty"`
-	At       int64          `json:"at"`
-	Binding  string         `json:"binding"`
-	Digest   string         `json:"digest"`
+	ReceiptConflict bool           `json:"receipt_conflict,omitempty"`
+	ID              string         `json:"id"`
+	Code            string         `json:"code"`
+	Action          string         `json:"action"`
+	Schedule        *ctrl.Schedule `json:"schedule,omitempty"`
+	At              int64          `json:"at"`
+	Binding         string         `json:"binding"`
+	Digest          string         `json:"digest"`
 }
 
 type ledger struct {
