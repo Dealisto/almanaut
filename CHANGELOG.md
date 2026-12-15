@@ -47,6 +47,10 @@ details are listed there.
 
 ## [1.2.1] - Pending
 
+### Changed
+- Update the Go toolchain to 1.26.12 and refresh dependencies, including the
+  SQLite driver, HTTP router and password hashing library.
+
 ### Fixed
 - Restore login and other same-origin form submissions over plain HTTP when
   the browser omits Fetch Metadata headers ([#156](https://github.com/Dealisto/almanaut/issues/156)).
