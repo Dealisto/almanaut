@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily sample report
+ConditionPathExists=!/var/lib/almanaut-control/paused-report
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=yes
+Unit=report.service
+
+[Install]
+WantedBy=timers.target
