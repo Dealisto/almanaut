@@ -13,7 +13,10 @@
   </form>
 </section>
 {{end}}{{end}}
-{{if ne .Automation.SchedulerKind "systemd"}}
+{{if .RecoveryOnly}}
+<section class="panel"><p>Timer control is disabled.</p>{{if .RequiresDetachAcknowledgement}}<p>The pairing for target <code>{{.Target}}</code> requires an acknowledged detach.</p>{{template "automation-pause" .Automation}}{{end}}</section>
+{{if .RequiresDetachAcknowledgement}}{{template "control-revoke" .}}{{end}}
+{{else if ne .Automation.SchedulerKind "systemd"}}
 <section class="panel"><p>This automation uses {{.Automation.SchedulerKind}}. Host control requires a systemd timer.</p></section>
 {{else if not .PairingID}}
 <section class="panel"><h2>Pair a host helper</h2>
@@ -65,6 +68,11 @@
 {{if .Recent}}<section class="panel"><h2>Recent requests</h2>
   <div class="control-requests">{{range .Recent}}<dl class="control-request"><div><dt>Action</dt><dd>{{if eq .Action "run_now"}}Run now{{else if eq .Action "reschedule"}}Change schedule{{else if eq .Action "pause"}}Pause{{else if eq .Action "resume"}}Resume{{else}}{{.Action}}{{end}}</dd></div><div><dt>Requested</dt><dd>{{template "automation-time" .IssuedAt}}</dd></div><div><dt>Requested by</dt><dd>{{.Actor}}</dd></div><div><dt>Result</dt><dd>{{if eq .State "authorization_lost"}}Canceled · administrator access ended{{else if eq .State "authorization_lost_after_delivery"}}Administrator access ended after delivery · outcome unknown{{else if eq .State "timed_out"}}Timed out after delivery · outcome unknown{{else if eq .State "dispatched"}}Delivered · awaiting receipt{{else if eq .State "queued"}}Queued · awaiting helper{{else if eq .State "schedule_too_soon"}}Refused · a safe first timer deadline could not be verified{{else}}{{.State}}{{end}}</dd></div></dl>{{end}}</div>
 </section>{{end}}
+{{template "control-revoke" .}}
+{{end}}
+{{end}}
+
+{{define "control-revoke"}}
 <section class="panel"><h2>Revoke pairing</h2>
   <form class="stack" method="post">{{csrfField}}<input type="hidden" name="pairing_id" value="{{.PairingID}}">
     <label class="check"><input type="checkbox" name="confirm" value="revoke" required><span>Invalidate the helper credential and abandon outstanding requests. An already delivered action may still complete on the host.</span></label>
@@ -72,5 +80,4 @@
     <button class="btn btn-danger" name="action" value="revoke">Revoke pairing</button>
   </form>
 </section>
-{{end}}
 {{end}}

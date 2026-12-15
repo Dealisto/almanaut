@@ -36,7 +36,7 @@
 <section class="panel danger-panel" aria-labelledby="restore-heading">
   <div class="panel-heading"><span class="entity-icon">{{icon "history"}}</span><div><h2 id="restore-heading">Replace the inventory</h2><p>Restore a YAML export. This replaces existing inventory records.</p></div></div>
   <details class="disclosure"{{if .Error}} open{{end}}><summary>Restore from a YAML file</summary>
-    {{if .Error}}<div class="error" role="alert" tabindex="-1">{{.Error}}<p>Select your file again after correcting it.</p></div>{{end}}
+    {{if .Error}}<div class="error" role="alert" tabindex="-1">{{.Error}}{{if .RecoveryRecords}}<ul>{{range .RecoveryRecords}}<li><a href="/automations/{{.ID}}/control">Timer control for {{.Label}}</a></li>{{end}}</ul><p>Complete recovery for each timer, then retry the import.</p>{{else}}<p>Select your file again after correcting it.</p>{{end}}</div>{{end}}
     <p id="restore-help">Download an export first if you may need the current records. Records absent from the imported file, and their attachments, are removed.</p>
     <form class="stack" method="post" action="/import" enctype="multipart/form-data">
       {{ csrfField }}

@@ -100,9 +100,10 @@ type controlPageData struct {
 	Forms                                         []controlForm
 	Weekdays                                      map[int]string
 	Offline, ScheduleDrift, EnabledDrift, CanSync bool
+	RecoveryOnly                                  bool
 }
 
-func automationControlPage(db *sql.DB, deps handlerDeps, rs resource[domain.Automation]) http.HandlerFunc {
+func automationControlPage(db *sql.DB, deps handlerDeps, rs resource[domain.Automation], enabled bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := scriptID(r)
 		if id <= 0 {
@@ -112,10 +113,15 @@ func automationControlPage(db *sql.DB, deps handlerDeps, rs resource[domain.Auto
 		var token string
 		if r.Method == http.MethodPost {
 			var err error
-			if r.PostForm.Get("action") == "sync_documentation" {
+			action := r.PostForm.Get("action")
+			if !enabled && action != "revoke" && action != "clear_pause" {
+				http.NotFound(w, r)
+				return
+			}
+			if action == "sync_documentation" {
 				err = syncControlDocumentation(r, db, deps, rs, id)
 			} else {
-				token, err = changeAutomationControl(r, db, id)
+				token, err = changeAutomationControl(r, db, id, !enabled)
 			}
 			switch {
 			case errors.Is(err, errControlAdmin), errors.Is(err, store.ErrControlAdmin):
@@ -133,6 +139,9 @@ func automationControlPage(db *sql.DB, deps handlerDeps, rs resource[domain.Auto
 			case err != nil:
 				notFoundOrServerError(w, r, "automation", err)
 				return
+			case !enabled:
+				http.Redirect(w, r, rs.basePath()+"/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+				return
 			case token == "":
 				http.Redirect(w, r, r.URL.Path, http.StatusSeeOther)
 				return
@@ -142,6 +151,14 @@ func automationControlPage(db *sql.DB, deps handlerDeps, rs resource[domain.Auto
 		s, err := store.AutomationControlSnapshot(r.Context(), db, id, now)
 		if err != nil {
 			notFoundOrServerError(w, r, "automation", err)
+			return
+		}
+		if !enabled {
+			if !s.RequiresDetachAcknowledgement && s.Automation.RetainedPause.PairingID == 0 {
+				http.NotFound(w, r)
+				return
+			}
+			render(w, r, "automation_control.html", controlPageData{ControlSnapshot: s, Title: "Timer control recovery", RecoveryOnly: true})
 			return
 		}
 		var nonce [16]byte
@@ -242,7 +259,7 @@ func syncControlDocumentation(r *http.Request, db *sql.DB, deps handlerDeps, rs 
 
 var errControlAdmin = errors.New("administrator required")
 
-func changeAutomationControl(r *http.Request, db *sql.DB, id int64) (string, error) {
+func changeAutomationControl(r *http.Request, db *sql.DB, id int64, recoveryOnly bool) (string, error) {
 	form := r.PostForm
 	c := store.ControlChange{AutomationID: id, AcknowledgeDetach: form.Get("acknowledge_detach") == "on", Action: form.Get("action"), RequestID: form.Get("request_id"), Target: form.Get("target")}
 	if c.Action == "" || form.Get("confirm") != c.Action {
@@ -290,6 +307,15 @@ func changeAutomationControl(r *http.Request, db *sql.DB, id int64) (string, err
 		}
 		if current.ID != u.ID || current.Role != domain.RoleAdmin {
 			return errControlAdmin
+		}
+		if recoveryOnly {
+			protected, retained, err := store.NewAutomationRepo(db).WithTx(tx).RecoveryPairings(id)
+			if err != nil {
+				return err
+			}
+			if !(c.Action == "revoke" && c.PairingID == protected || c.Action == "clear_pause" && c.PairingID == retained) {
+				return store.ErrNotFound
+			}
 		}
 		c.Actor = current.Username
 		return store.ChangeControlTx(r.Context(), tx, c, time.Now())
