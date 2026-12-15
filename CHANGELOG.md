@@ -42,6 +42,7 @@ details are listed there.
   format, so retain a pre-upgrade database backup for rollback.
 
 ### Fixed
+- Preserve caller-exported variables in jobs launched by the automation reporting wrapper.
 - Deliver each automation failure episode once per destination across start reports, notification outages and run-history pruning.
 - Remove retired private script data from the live database and WAL, including inventory cascades. Resume interrupted cleanup and rebuild pre-upgrade database pages.
 

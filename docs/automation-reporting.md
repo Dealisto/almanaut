@@ -42,8 +42,9 @@ ALMANAUT_REPORT_DIR=/var/lib/reporting/42 /usr/local/bin/run-with-report /opt/jo
 ```
 
 The wrapper saves small JSON files by atomic rename. It passes the job's
-arguments and standard streams through and returns its exit status, even when
-the spool is unavailable. A separate invocation sends queued reports with curl:
+arguments, exported variables, working directory, umask and standard streams
+through and returns its exit status, even when the spool is unavailable.
+Jobs can use names such as `run_id`, `started` and `status` in their own environment. A separate invocation sends queued reports with curl:
 
 ```sh
 ALMANAUT_REPORT_DIR=/var/lib/reporting/42 /usr/local/bin/send-reports \
