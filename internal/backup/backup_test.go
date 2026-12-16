@@ -228,7 +228,7 @@ func TestManagerRetainsOwnedVerifiedSnapshotsAndReadsAfterRestart(t *testing.T) 
 		t.Fatal(err)
 	}
 	for range 4 {
-		if err := m.Run(context.Background()); err != nil {
+		if err := m.run(context.Background(), time.Minute, time.Minute); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -279,7 +279,7 @@ func TestManagerFailureDoesNotRunRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := m.Run(context.Background()); err != nil {
+		if err := m.run(context.Background(), time.Minute, time.Minute); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -287,7 +287,7 @@ func TestManagerFailureDoesNotRunRetention(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Run(context.Background()); err == nil {
+	if err := m.run(context.Background(), time.Minute, time.Minute); err == nil {
 		t.Fatal("backup of closed database succeeded")
 	}
 	list, err := m.List(context.Background())
@@ -307,7 +307,7 @@ func TestManagerPublicationFailureNeverPrunesEarlierBackups(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Run(context.Background()); err != nil {
+	if err := m.run(context.Background(), time.Minute, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	before, err := m.List(context.Background())
@@ -323,7 +323,7 @@ func TestManagerPublicationFailureNeverPrunesEarlierBackups(t *testing.T) {
 		}
 		return store.SyncDirectory(path)
 	}
-	if err := m.Run(context.Background()); !errors.Is(err, want) {
+	if err := m.run(context.Background(), time.Minute, time.Minute); !errors.Is(err, want) {
 		t.Fatalf("publication error was not propagated: %v", err)
 	}
 	if len(synced) != 2 || synced[1] != directory {
@@ -346,7 +346,7 @@ func TestManagerNeverPrunesNewSnapshotAfterClockReversal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Run(context.Background()); err != nil {
+	if err := m.run(context.Background(), time.Minute, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	list, err := m.List(context.Background())
@@ -359,7 +359,7 @@ func TestManagerNeverPrunesNewSnapshotAfterClockReversal(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(directory, old.Directory, manifestName), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Run(context.Background()); err != nil {
+	if err := m.run(context.Background(), time.Minute, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	list, err = m.List(context.Background())
@@ -445,7 +445,7 @@ func TestManagerIgnoresSymlinksAndDirectoriesWithUnrelatedFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Run(context.Background()); err != nil {
+	if err := m.run(context.Background(), time.Minute, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	list, err := m.List(context.Background())
@@ -460,7 +460,7 @@ func TestManagerIgnoresSymlinksAndDirectoriesWithUnrelatedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := m.Run(context.Background()); err != nil {
+		if err := m.run(context.Background(), time.Minute, time.Minute); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -494,7 +494,7 @@ func TestManagerListToleratesConcurrentRetention(t *testing.T) {
 		}
 	}()
 	for range 20 {
-		if err := m.Run(context.Background()); err != nil {
+		if err := m.run(context.Background(), time.Minute, time.Minute); err != nil {
 			cancel()
 			wg.Wait()
 			t.Fatal(err)

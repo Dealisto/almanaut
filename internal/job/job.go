@@ -28,6 +28,10 @@ type Definition struct {
 	Timeout    time.Duration // per-pass bound; <=0 => defaultTimeout
 	Run        RunFunc
 
+	// RunManagesTimeout lets a multi-phase Run bound each phase from the parent
+	// context. Timeout still bounds StartupDelay.
+	RunManagesTimeout bool
+
 	// StartupDelay uses the interval and persisted history to postpone the first
 	// recurring pass. A missing callback, zero delay or lookup error runs it now.
 	StartupDelay func(context.Context, time.Duration) (time.Duration, error)
@@ -149,7 +153,7 @@ func (r *Runner) loop(ctx context.Context, j *job) {
 	defer func() { j.mu.Lock(); j.nextRun = time.Time{}; j.mu.Unlock() }()
 	if j.def.StartupDelay != nil && j.def.Interval > 0 {
 		var delay time.Duration
-		err := r.runSafely(ctx, j, func(ctx context.Context) error {
+		err := r.runSafely(ctx, j, j.def.Timeout, func(ctx context.Context) error {
 			var err error
 			delay, err = j.def.StartupDelay(ctx, j.def.Interval)
 			return err
@@ -189,21 +193,24 @@ func (j *job) wait(ctx context.Context, next time.Time) {
 	}
 }
 
-// runSafely bounds each callback and converts panics on the job goroutine to errors.
-func (r *Runner) runSafely(ctx context.Context, j *job, run RunFunc) (err error) {
-	runCtx, cancel := context.WithTimeout(ctx, j.def.Timeout)
-	defer cancel()
+// runSafely applies the requested timeout and converts callback panics to errors.
+func (r *Runner) runSafely(ctx context.Context, j *job, timeout time.Duration, run RunFunc) (err error) {
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
 	defer func() {
 		if p := recover(); p != nil {
 			r.log.Printf("job %q panicked: %v\n%s", j.def.Name, p, debug.Stack())
 			err = fmt.Errorf("panic: %v", p)
 		}
 	}()
-	if err := run(runCtx); err != nil {
+	if err := run(ctx); err != nil {
 		return err
 	}
 	// A callback can stop on cancellation without returning its own error.
-	return runCtx.Err()
+	return ctx.Err()
 }
 
 // pass runs one bounded execution of j and records the outcome. One pass at a
@@ -215,7 +222,11 @@ func (r *Runner) pass(ctx context.Context, j *job) {
 	j.mu.Unlock()
 
 	start := time.Now()
-	err := r.runSafely(ctx, j, j.def.Run)
+	timeout := j.def.Timeout
+	if j.def.RunManagesTimeout {
+		timeout = 0
+	}
+	err := r.runSafely(ctx, j, timeout, j.def.Run)
 
 	j.mu.Lock()
 	j.running = false

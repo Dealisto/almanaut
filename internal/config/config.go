@@ -17,10 +17,6 @@ type Config struct {
 	DiscoverySources     []DiscoverySource // engine sources loaded from a file or legacy environment settings
 	Addr                 string            // TCP listen address, e.g. ":8080"
 	DataDir              string            // directory holding the SQLite database and exports
-	BackupDir            string            // empty disables scheduled database snapshots
-	BackupInterval       time.Duration     // delay between scheduled snapshots
-	BackupTimeout        time.Duration     // maximum time for a snapshot and verification
-	BackupKeep           int               // verified managed snapshots retained
 	DockerSocket         string            // path to the Docker or Podman compatibility socket for discovery
 	NetworkScanEnabled   bool              // whether the opt-in subnet scan is exposed
 	ScanSubnet           string            // default subnet (CIDR) pre-filled in the scan form
@@ -34,6 +30,12 @@ type Config struct {
 	AuthPass             string            // ALMANAUT_AUTH_PASS — password for the initial admin (else a random one is logged)
 	SecureCookies        bool              // force the Secure flag on cookies (set behind a TLS-terminating proxy)
 	ResetAdmin           bool              // ALMANAUT_RESET_ADMIN — reset the admin password at startup (lockout recovery)
+
+	BackupDir              string        // empty disables scheduled database snapshots
+	BackupInterval         time.Duration // delay between scheduled snapshots
+	BackupTimeout          time.Duration // maximum time for a snapshot and verification
+	BackupRetentionTimeout time.Duration // maximum time for cleanup after publishing a snapshot
+	BackupKeep             int           // verified managed snapshots retained
 
 	NtfyURL                 string        // ALMANAUT_NTFY_URL — ntfy topic URL; empty disables notifications
 	NtfyToken               string        // ALMANAUT_NTFY_TOKEN — optional bearer for a protected topic

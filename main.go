@@ -35,17 +35,6 @@ import (
 // -ldflags "-X main.version=...". It is surfaced at /version.
 var version = "dev"
 
-func databaseBackupJob(manager *backup.Manager, cfg config.Config) job.Definition {
-	return job.Definition{
-		Name:         "database-backup",
-		Title:        "Database backup",
-		Interval:     cfg.BackupInterval,
-		Timeout:      cfg.BackupTimeout,
-		StartupDelay: manager.StartupDelay,
-		Run:          manager.Run,
-	}
-}
-
 func main() {
 	// Backup tools operate on explicit database paths. They must not load
 	// server secrets, migrate data, bootstrap users, or start integrations.
@@ -145,7 +134,7 @@ func main() {
 		if err != nil {
 			log.Fatalf("configure database backups: %v", err)
 		}
-		runner.Register(databaseBackupJob(manager, cfg))
+		runner.Register(manager.Job(cfg.BackupInterval, cfg.BackupTimeout, cfg.BackupRetentionTimeout))
 		databaseBackups = manager
 	}
 
