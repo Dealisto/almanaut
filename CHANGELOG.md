@@ -23,7 +23,8 @@ details are listed there.
   observed settings with the documented schedule. Control is off by default.
   Request history, stale pause evidence and offline recovery are available.
 - Record logical interfaces and IPv4/IPv6 allocations in inventory and IPAM.
-  Explore physical topology by device, rack or site and export it as SVG.
+  Deleting a host or hardware record keeps its interfaces and assigned IP
+  addresses. Explore physical topology by device, rack or site and export it as SVG.
 - Collect read-only SNMPv2c or SNMPv3 observations, review LLDP neighbors,
   import physical ports and explicitly confirm cable connections. An interface
   table error preserves the last successful observation. An LLDP read error
@@ -37,8 +38,10 @@ details are listed there.
 - Record external backup job outcomes with an authenticated, idempotent report
   API and monitor the expected interval between successful runs.
 - Create and verify live SQLite backups, schedule snapshots with retention and
-  inspect the stored snapshots as an administrator. External configuration and
-  secret files must be backed up separately.
+  inspect the stored snapshots as an administrator. After a restart, a recent
+  intact snapshot keeps its next scheduled deadline. Incomplete, corrupt or
+  future-dated snapshots cannot postpone a backup. Manual backups remain
+  available. External configuration and secret files must be backed up separately.
 - Configure inventory health rules and thresholds as an administrator. The
   dashboard and Checks page use those settings and changes are audited.
 
