@@ -40,7 +40,8 @@ details are listed there.
 - Create and verify live SQLite backups, schedule snapshots with retention and
   inspect the stored snapshots as an administrator. After a restart, a recent
   intact snapshot keeps its next scheduled deadline. Incomplete, corrupt or
-  future-dated snapshots cannot postpone a backup. Manual backups remain
+  future-dated snapshots cannot postpone a backup. Retention has its own
+  timeout for checking older copies after publication. Manual backups remain
   available. External configuration and secret files must be backed up separately.
 - Configure inventory health rules and thresholds as an administrator. The
   dashboard and Health report use those settings. Changes are audited.
