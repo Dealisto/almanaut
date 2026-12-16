@@ -51,11 +51,14 @@ whether your ntfy topic works, trigger the job and read the outcome.
 
 ## Database backups
 
-Set `ALMANAUT_BACKUP_DIR` to enable database snapshots. The job runs once at
-startup, then after each `ALMANAUT_BACKUP_INTERVAL` (default `24h`), and can
-be triggered by an administrator from **Scheduled tasks**. Each pass has a
-separate `ALMANAUT_BACKUP_TIMEOUT` (default `10m`); concurrent requests through
-the scheduler never run two copies of the job at once.
+Set `ALMANAUT_BACKUP_DIR` to enable database snapshots. At startup, the job
+runs immediately if no intact snapshot from the past is younger than
+`ALMANAUT_BACKUP_INTERVAL` (default `24h`). Otherwise, **Scheduled tasks**
+shows when the newest such snapshot will reach that age. Repeated restarts
+preserve that deadline. Administrators can use **Run now** during the wait.
+Each completed run starts a fresh interval. Each pass has its own
+`ALMANAUT_BACKUP_TIMEOUT` (default `10m`), and the scheduler runs one copy
+of the job at a time.
 
 Only a successfully created and verified snapshot can trigger retention cleanup.
 `ALMANAUT_BACKUP_KEEP` defaults to `7` and must be positive. Explicit invalid

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"time"
 
@@ -157,7 +158,7 @@ func (m *Manager) Run(ctx context.Context) error {
 		return fmt.Errorf("sync backup root: %w", err)
 	}
 	published = true
-	if err := m.prune(ctx, manifest.Directory); err != nil {
+	if err := m.prune(ctx, manifest); err != nil {
 		return fmt.Errorf("snapshot saved, but retention failed: %w", err)
 	}
 	return nil
@@ -226,7 +227,10 @@ func (m *Manager) List(ctx context.Context) ([]Manifest, error) {
 		var extra any
 		end := decoder.Decode(&extra)
 		f.Close()
-		if err != nil || end != io.EOF || manifest.Format != manifestFormat || manifest.Directory != entry.Name() || manifest.Source != m.source || manifest.CreatedAt.IsZero() || manifest.Verification.Bytes <= 0 {
+		if err != nil || end != io.EOF || manifest.Format != manifestFormat || manifest.Directory != entry.Name() || manifest.Source != m.source || manifest.CreatedAt.IsZero() {
+			continue
+		}
+		if manifest.Verification.Bytes <= 0 || manifest.Verification.Migrations < 1 || manifest.Verification.SchemaVersion == "" {
 			continue
 		}
 		digest, err := hex.DecodeString(manifest.SHA256)
@@ -254,23 +258,75 @@ func (m *Manager) List(ctx context.Context) ([]Manifest, error) {
 	return out, nil
 }
 
-func (m *Manager) prune(ctx context.Context, current string) error {
+// StartupDelay returns the time remaining until a verified snapshot is due.
+// A matching digest identifies the same bytes that passed Verify at publication.
+func (m *Manager) StartupDelay(ctx context.Context, interval time.Duration) (time.Duration, error) {
 	backups, err := m.List(ctx)
 	if err != nil {
+		return 0, err
+	}
+	for _, snapshot := range backups {
+		age := time.Since(snapshot.CreatedAt)
+		if age < 0 {
+			continue
+		}
+		if age >= interval {
+			break // The rest of the list is at least this old.
+		}
+		intact, err := m.checkChecksum(ctx, snapshot)
+		if err != nil {
+			return 0, err
+		}
+		if intact {
+			age = time.Since(snapshot.CreatedAt)
+			if age >= 0 {
+				return max(0, interval-age), nil
+			}
+		}
+	}
+	return 0, nil
+}
+
+func (m *Manager) checkChecksum(ctx context.Context, snapshot Manifest) (bool, error) {
+	digest, err := hashFile(ctx, filepath.Join(m.directory, snapshot.Directory, databaseName))
+	return digest == snapshot.SHA256, err
+}
+
+func (m *Manager) prune(ctx context.Context, current Manifest) error {
+	backups, err := m.List(ctx)
+	if err != nil || len(backups) <= m.keep {
 		return err
 	}
 	source, err := os.Stat(m.source)
 	if err != nil {
 		return fmt.Errorf("identify source before retention: %w", err)
 	}
-	// Always retain the snapshot just completed, including after a clock jump.
-	retained := 1
-	for _, snapshot := range backups {
-		if snapshot.Directory == current {
+	// After a clock reversal, prefer history up to the new snapshot's time.
+	// Future-dated copies can still fill any remaining slots.
+	firstPast := sort.Search(len(backups), func(i int) bool {
+		return !backups[i].CreatedAt.After(current.CreatedAt)
+	})
+	retained := map[string]bool{current.Directory: true}
+	for _, snapshot := range slices.Concat(backups[firstPast:], backups[:firstPast]) {
+		if len(retained) == m.keep {
+			break
+		}
+		if retained[snapshot.Directory] {
 			continue
 		}
-		if retained < m.keep {
-			retained++
+		intact, err := m.checkChecksum(ctx, snapshot)
+		if err != nil {
+			return err
+		}
+		if intact {
+			retained[snapshot.Directory] = true
+		}
+	}
+	if len(retained) < m.keep {
+		return nil
+	}
+	for _, snapshot := range backups {
+		if retained[snapshot.Directory] {
 			continue
 		}
 		if err := ctx.Err(); err != nil {

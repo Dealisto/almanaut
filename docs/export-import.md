@@ -87,15 +87,28 @@ creation time, server version, schema version, size, and SHA-256 checksum. It is
 written only after snapshot verification succeeds. The manifest is local backup
 metadata, not an export of external configuration or secrets.
 
+At startup the scheduler checks the creation time and SHA-256 checksum of
+recent managed snapshots. If the newest intact snapshot is younger than
+`ALMANAUT_BACKUP_INTERVAL`, the next run is due one interval after that
+snapshot was created. For example, with a 24-hour interval and an 18-hour-old
+snapshot, restarting leaves six hours until the next backup. A missing or
+overdue backup runs immediately. Future timestamps, incomplete snapshots and
+checksum mismatches are skipped when choosing the deadline. **Run now** takes
+a snapshot immediately and starts a fresh interval when the run finishes.
+
 Retention runs only after a successful backup and only recognizes complete
 snapshot directories belonging to the same source path. Unrelated files,
 symlinks, incomplete directories, and directories containing extra files are
 left alone. A failed snapshot does not trigger retention; a retention error is
 reported after the new verified snapshot has been saved. A process crash can
 leave an incomplete directory without a valid manifest; inspect and remove it manually.
-The configured count applies to recognized snapshots, not every file in the
-backup directory. Store backups on a separate volume or copy them off-machine
-when protection against loss of the data disk is required.
+Before deleting older snapshots, retention keeps the new snapshot and checks
+the checksums of the copies needed to satisfy `ALMANAUT_BACKUP_KEEP`. After a
+clock rollback it prefers snapshots dated at or before the new one. If too few
+intact copies exist, cleanup waits for a later successful backup.
+
+Store backups on a separate volume or copy them off-machine when protection
+against loss of the data disk is required.
 
 ### Restore a database backup
 
