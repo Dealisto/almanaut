@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -36,19 +37,31 @@ func TestTemplatesDoNotRequireInlineScripts(t *testing.T) {
 
 func TestDestructiveControlsUseExternalConfirmation(t *testing.T) {
 	srv := newTestServer(t)
-	postForm(t, srv, "/hosts", map[string][]string{"name": {"nas"}, "type": {"physical"}})
-	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/hosts", nil))
-	if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "script-src 'self';") {
-		t.Fatal("page permits inline script execution")
-	}
-	for _, confirmation := range []string{
-		`data-confirm="Delete this host?"`,
-		`data-confirm="Delete the selected items? This cannot be undone."`,
+	for _, tc := range []struct {
+		path   string
+		form   url.Values
+		single string
+		bulk   string
+	}{
+		{"/hosts", url.Values{"name": {"nas"}, "type": {"physical"}}, "Delete this host? Its interfaces and their assigned IP addresses will remain.", "Delete the selected items? This cannot be undone. Their interfaces and assigned IP addresses will remain."},
+		{"/hardware", url.Values{"name": {"switch"}}, "Delete this hardware item? Its interfaces and their assigned IP addresses will remain.", "Delete the selected items? This cannot be undone. Their interfaces and assigned IP addresses will remain."},
+		{"/sites", url.Values{"name": {"office"}}, "Delete this site?", "Delete the selected items? This cannot be undone."},
 	} {
-		if !strings.Contains(rec.Body.String(), confirmation) {
-			t.Errorf("missing confirmation: %s", confirmation)
-		}
+		t.Run(tc.path[1:], func(t *testing.T) {
+			if rec := postForm(t, srv, tc.path, tc.form); rec.Code != http.StatusSeeOther {
+				t.Fatalf("create status=%d", rec.Code)
+			}
+			rec := httptest.NewRecorder()
+			srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
+			if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "script-src 'self';") {
+				t.Fatal("page permits inline script execution")
+			}
+			for _, message := range []string{tc.single, tc.bulk} {
+				if !strings.Contains(rec.Body.String(), `data-confirm="`+message+`"`) {
+					t.Errorf("missing confirmation: %s", message)
+				}
+			}
+		})
 	}
 }
 
