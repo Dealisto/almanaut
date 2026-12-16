@@ -51,7 +51,7 @@ whether your ntfy topic works, trigger the job and read the outcome.
 
 ## Database backups
 
-Set `ALMANAUT_BACKUP_DIR` to enable database snapshots. At startup, the job
+Set `ALMANAUT_BACKUP_DIR` to a directory dedicated to this instance to enable database snapshots. At startup, the job
 runs immediately if no intact snapshot from the past is younger than
 `ALMANAUT_BACKUP_INTERVAL` (default `24h`). Otherwise, **Scheduled tasks**
 shows when the newest such snapshot will reach that age. Repeated restarts

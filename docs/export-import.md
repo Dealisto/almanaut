@@ -74,7 +74,13 @@ the inventory described above.
 
 ### Scheduled database backups
 
-Set `ALMANAUT_BACKUP_DIR` to enable the database-backup task. Configuration,
+Set `ALMANAUT_BACKUP_DIR` to a directory used by **one Almanaut instance**.
+Each instance needs its own directory, even on a shared backup volume. The
+manifest identifies the source by its database path. Two containers can both
+use `/data/almanaut.db`, so sharing a backup directory could let one instance
+count or prune the other’s snapshots.
+
+Configuration,
 interval, timeout, and retained snapshot count are documented in
 [Configuration](configuration.md). The existing scheduled-tasks page provides
 manual triggering and the current run status. The admin-only **Database backups**
@@ -100,12 +106,22 @@ Retention runs only after a successful backup and only recognizes complete
 snapshot directories belonging to the same source path. Unrelated files,
 symlinks, incomplete directories, and directories containing extra files are
 left alone. A failed snapshot does not trigger retention; a retention error is
-reported after the new verified snapshot has been saved. A process crash can
-leave an incomplete directory without a valid manifest; inspect and remove it manually.
+reported after the new verified snapshot has been saved.
 Before deleting older snapshots, retention keeps the new snapshot and checks
 the checksums of the copies needed to satisfy `ALMANAUT_BACKUP_KEEP`. After a
 clock rollback it prefers snapshots dated at or before the new one. If too few
 intact copies exist, cleanup waits for a later successful backup.
+
+**Cleaning up an interrupted snapshot.** A crash before publication can leave an
+`almanaut-backup-<digits>` directory without `manifest.json`. It may be empty
+or contain an unfinished `database.sqlite`. Retention skips it on every run.
+Stop the instance before inspecting the directory so an in-progress backup
+cannot be mistaken for an abandoned one. Check the exact directory under
+that instance’s backup root. If you need to recover its contents, move it
+aside for inspection. To discard a confirmed abandoned run, remove its
+unfinished database file if present, then remove that specific empty directory
+with `rmdir`. Investigate unexpected files or a present manifest separately.
+Restart the instance after cleanup.
 
 Store backups on a separate volume or copy them off-machine when protection
 against loss of the data disk is required.

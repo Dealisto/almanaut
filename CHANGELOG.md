@@ -43,7 +43,7 @@ details are listed there.
   future-dated snapshots cannot postpone a backup. Manual backups remain
   available. External configuration and secret files must be backed up separately.
 - Configure inventory health rules and thresholds as an administrator. The
-  dashboard and Checks page use those settings and changes are audited.
+  dashboard and Health report use those settings. Changes are audited.
 
 ### Changed
 
