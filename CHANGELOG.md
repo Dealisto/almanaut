@@ -25,7 +25,10 @@ details are listed there.
 - Record logical interfaces and IPv4/IPv6 allocations in inventory and IPAM.
   Explore physical topology by device, rack or site and export it as SVG.
 - Collect read-only SNMPv2c or SNMPv3 observations, review LLDP neighbors,
-  import physical ports and explicitly confirm cable connections.
+  import physical ports and explicitly confirm cable connections. An interface
+  table error preserves the last successful observation. An LLDP read error
+  marks neighbor data incomplete. Browser scan and import deadlines include
+  time spent waiting for the same device.
 - Review discovery deviations across configured sources. Fresh confirmation
   protects inventory updates, and failed observations remain visible.
 - Protect selected host fields (`ips`, `os`, `cpu`, `ram`, `disk`) against
@@ -48,7 +51,9 @@ details are listed there.
 - The Data page CSV form now defaults to **Patch** and shows a preview before
   applying changes. It rejects files over 500 data rows or 8 MiB. **Replace**
   remains available. `POST /import-csv` keeps its immediate, confirmed
-  full-row replacement behavior for existing integrations.
+  full-row replacement behavior for existing integrations. Creating an interface
+  without an `enabled` column enables it by default. Patching an existing
+  interface preserves its state when the column is absent.
 
 ## [1.2.1] - 2026-12-15
 
