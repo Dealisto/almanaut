@@ -1,12 +1,14 @@
 package web
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Dealisto/almanaut/internal/domain"
 	"github.com/Dealisto/almanaut/internal/snmp"
@@ -58,6 +60,16 @@ type snmpLinkPage struct {
 }
 
 var errSNMPReview = errors.New("the observation or selected inventory changed; reload and review again")
+
+// Start the budget before the manager's per-source queue. Leave time within
+// the server's 30s write timeout to record a failed attempt and send the reply.
+func withSNMPDeadline(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		ctx, cancel := context.WithTimeout(req.Context(), 20*time.Second)
+		defer cancel()
+		next.ServeHTTP(w, req.WithContext(ctx))
+	})
+}
 
 func mountSNMPDiscovery(r chi.Router, sources []SNMPSource, db *sql.DB, cat entityCatalog, ports resource[domain.Port], d handlerDeps) {
 	find := func(w http.ResponseWriter, req *http.Request) (SNMPSource, bool) {
@@ -119,18 +131,18 @@ func mountSNMPDiscovery(r chi.Router, sources []SNMPSource, db *sql.DB, cat enti
 		}
 		render(w, req, "snmp_source.html", page)
 	})
-	r.With(requireAdmin).Post("/discovery/snmp/{source}/scan", func(w http.ResponseWriter, req *http.Request) {
+	r.With(requireAdmin, withSNMPDeadline).Post("/discovery/snmp/{source}/scan", func(w http.ResponseWriter, req *http.Request) {
 		s, ok := find(w, req)
 		if !ok {
 			return
 		}
 		if _, err := s.Scanner.Scan(req.Context()); err != nil {
-			http.Error(w, "SNMP scan failed. The previous successful observation is preserved; inspect source status.", http.StatusBadGateway)
+			snmpScanError(w, err, "SNMP scan failed. The previous successful observation is preserved; inspect source status.")
 			return
 		}
 		http.Redirect(w, req, "/discovery/snmp/"+s.ID, http.StatusSeeOther)
 	})
-	r.With(requireWrite).Post("/discovery/snmp/{source}/import", func(w http.ResponseWriter, req *http.Request) {
+	r.With(requireWrite, withSNMPDeadline).Post("/discovery/snmp/{source}/import", func(w http.ResponseWriter, req *http.Request) {
 		s, ok := find(w, req)
 		if !ok || !snmpForm(w, req) {
 			return
@@ -142,7 +154,7 @@ func mountSNMPDiscovery(r chi.Router, sources []SNMPSource, db *sql.DB, cat enti
 		}
 		observed, err := s.Scanner.Scan(req.Context())
 		if err != nil {
-			http.Error(w, "A fresh SNMP observation is required; no inventory was changed.", http.StatusBadGateway)
+			snmpScanError(w, err, "A fresh SNMP observation is required; no inventory was changed.")
 			return
 		}
 		var events []webhook.Event
@@ -242,14 +254,14 @@ func mountSNMPDiscovery(r chi.Router, sources []SNMPSource, db *sql.DB, cat enti
 		page := snmpLinkPage{Title: "Confirm physical cable", Source: s, Neighbor: n, Expected: req.PostForm.Get("neighbor"), Confirm: true, LocalID: a.ID, RemoteID: b.ID, LocalLabel: a.OwnerName + " / " + a.Name, RemoteLabel: b.OwnerName + " / " + b.Name, PortsExpected: snmpPairToken(a, b)}
 		render(w, req, "snmp_link.html", page)
 	})
-	r.With(requireWrite).Post("/discovery/snmp/{source}/link/connect", func(w http.ResponseWriter, req *http.Request) {
+	r.With(requireWrite, withSNMPDeadline).Post("/discovery/snmp/{source}/link/connect", func(w http.ResponseWriter, req *http.Request) {
 		s, ok := find(w, req)
 		if !ok || !snmpForm(w, req) {
 			return
 		}
 		observed, err := s.Scanner.Scan(req.Context())
 		if err != nil {
-			http.Error(w, "A fresh complete LLDP observation is required; no cable was changed.", http.StatusBadGateway)
+			snmpScanError(w, err, "A fresh complete LLDP observation is required; no cable was changed.")
 			return
 		}
 		if _, ok := snmpFindNeighbor(s, observed, req.PostForm.Get("neighbor")); !ok {
@@ -315,7 +327,18 @@ func snmpForm(w http.ResponseWriter, r *http.Request) bool {
 	}
 	return true
 }
+func snmpScanError(w http.ResponseWriter, err error, message string) {
+	if errors.Is(err, context.DeadlineExceeded) {
+		http.Error(w, "SNMP request timed out. Retry when the source is available.", http.StatusGatewayTimeout)
+		return
+	}
+	http.Error(w, message, http.StatusBadGateway)
+}
 func snmpMutationError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, context.DeadlineExceeded) {
+		http.Error(w, "SNMP inventory update timed out.", http.StatusGatewayTimeout)
+		return
+	}
 	if errors.Is(err, errSNMPReview) || errors.Is(err, store.ErrNotFound) {
 		http.Error(w, errSNMPReview.Error(), http.StatusConflict)
 		return

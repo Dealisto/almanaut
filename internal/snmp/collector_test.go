@@ -15,7 +15,6 @@ type fixtureTransport struct {
 	rows   map[string][]gosnmp.SnmpPDU
 	fail   string
 	closed atomic.Bool
-	onWalk func()
 }
 
 func (f *fixtureTransport) Connect() error { return nil }
@@ -23,19 +22,16 @@ func (f *fixtureTransport) Close() error   { f.closed.Store(true); return nil }
 func (f *fixtureTransport) Get(_ []string) (*gosnmp.SnmpPacket, error) {
 	return &gosnmp.SnmpPacket{Variables: []gosnmp.SnmpPDU{{Name: ".1.3.6.1.2.1.1.5.0", Value: []byte("switch <script>")}}}, nil
 }
-func (f *fixtureTransport) BulkWalk(root string, fn gosnmp.WalkFunc) error {
-	if f.onWalk != nil {
-		f.onWalk()
-	}
+func (f *fixtureTransport) GetBulk(oids []string, _ uint8, _ uint32) (*gosnmp.SnmpPacket, error) {
+	root := oids[0]
 	if root == f.fail {
-		return errors.New("secret-community must never escape")
+		return nil, errors.New("secret-community must never escape")
 	}
-	for _, p := range f.rows[root] {
-		if err := fn(p); err != nil {
-			return err
-		}
+	rows := f.rows[root]
+	if len(rows) == 0 {
+		rows = []gosnmp.SnmpPDU{{Name: root, Type: gosnmp.EndOfMibView}}
 	}
-	return nil
+	return &gosnmp.SnmpPacket{Variables: rows}, nil
 }
 func (f *fixtureTransport) add(root, key string, value any) {
 	f.rows[root] = append(f.rows[root], gosnmp.SnmpPDU{Name: root + "." + key, Type: gosnmp.OctetString, Value: value})
@@ -97,6 +93,7 @@ func TestSNMPObservationPreservesIndependentLLDPIndexes(t *testing.T) {
 func TestSNMPBoundsFailureAndIncompleteLLDP(t *testing.T) {
 	t.Run("interfaces", func(t *testing.T) {
 		f := fixture()
+		delete(f.rows, ifBase+"2")
 		for i := 1; i <= MaxInterfaces+1; i++ {
 			f.add(ifBase+"2", fmt.Sprint(i), []byte("eth"))
 		}

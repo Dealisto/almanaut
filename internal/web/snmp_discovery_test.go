@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Dealisto/almanaut/internal/domain"
 	"github.com/Dealisto/almanaut/internal/snmp"
@@ -22,10 +24,16 @@ type fakeSNMPScanner struct {
 	observation snmp.Observation
 	err         error
 	calls       int
+	delay       func(context.Context) error
 }
 
-func (f *fakeSNMPScanner) Scan(context.Context) (snmp.Observation, error) {
+func (f *fakeSNMPScanner) Scan(ctx context.Context) (snmp.Observation, error) {
 	f.calls++
+	if f.delay != nil {
+		if err := f.delay(ctx); err != nil {
+			return snmp.Observation{}, err
+		}
+	}
 	return f.observation, f.err
 }
 
@@ -52,8 +60,9 @@ func snmpHarness(t *testing.T) (http.Handler, *sql.DB, SNMPSource, *fakeSNMPScan
 		}
 	}
 	scanner := &fakeSNMPScanner{observation: snmp.Observation{SystemName: "switch <script>", ObjectID: ".1.2.3", Serial: "serial", LLDPComplete: true, Interfaces: []snmp.Interface{{Index: 7, Name: "port7", Type: 6, MAC: "00:01:02:03:04:05"}}, Neighbors: []snmp.Neighbor{{LocalNumber: 19, LocalID: "port1", LocalSubtype: 5, ChassisID: "server-observed", ChassisSubtype: 7, PortID: "eth0", PortSubtype: 5}}}}
-	s := SNMPSource{ID: "switch", Name: "Switch", OwnerType: "hardware", OwnerID: 1, Scanner: scanner}
+	s := SNMPSource{ID: "switch", Name: "Switch", OwnerType: "hardware", OwnerID: 1}
 	manager := snmp.NewManager(db, s.ID, scanner)
+	s.Scanner = manager
 	if _, err := manager.Scan(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -230,5 +239,58 @@ func TestSNMPReviewTokenIncludesConfiguredEndpointFingerprint(t *testing.T) {
 	source.Fingerprint = "endpoint-b"
 	if _, ok := snmpFindNeighbor(source, scanner.observation, token); ok {
 		t.Fatal("review from different configured target was accepted")
+	}
+}
+
+func TestSNMPInteractiveScanDeadline(t *testing.T) {
+	for _, path := range []string{"scan", "import", "link/connect"} {
+		for _, wait := range []time.Duration{12 * time.Second, 30 * time.Second} {
+			t.Run(path+"/"+wait.String(), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					h, db, s, scanner, dispatcher := snmpHarness(t)
+					local, remote, err := snmpReadPair(db, s, "1", "2")
+					if err != nil {
+						t.Fatal(err)
+					}
+					form := url.Values{
+						"owner_expected": {snmp.Fingerprint([]any{s.OwnerType, s.OwnerID, "switch <script>"})},
+						"interface":      {snmpObservationToken(s, scanner.observation, scanner.observation.Interfaces[0])},
+						"neighbor":       {snmpObservationToken(s, scanner.observation, scanner.observation.Neighbors[0])},
+						"local":          {"1"}, "remote": {"2"}, "ports_expected": {snmpPairToken(local, remote)},
+					}
+					scanner.delay = func(ctx context.Context) error {
+						if scanner.calls == 1 {
+							time.Sleep(wait) // The scheduled scan holds the source.
+							return nil
+						}
+						select {
+						case <-time.After(snmp.ScanTimeout):
+							return nil
+						case <-ctx.Done():
+							return ctx.Err()
+						}
+					}
+					job := make(chan error, 1)
+					go func() { job <- s.Scanner.(*snmp.Manager).Run(context.Background()) }()
+					synctest.Wait()
+					started := time.Now()
+					w := snmpRequest(h, "POST", "/discovery/snmp/switch/"+path, form, domain.RoleAdmin)
+					elapsed := time.Since(started)
+					if elapsed >= 30*time.Second || w.Code != http.StatusGatewayTimeout || w.Body.Len() == 0 {
+						t.Errorf("after %s: got HTTP %d %q, want a timeout response before the server write deadline", elapsed, w.Code, w.Body)
+					}
+					if err := <-job; err != nil {
+						t.Fatal(err)
+					}
+					if wait == 30*time.Second && scanner.calls != 1 {
+						t.Errorf("expired queued request started a scan: %d calls", scanner.calls)
+					}
+					var ports int
+					if err := db.QueryRow("SELECT count(*) FROM ports").Scan(&ports); err != nil || ports != 3 || len(dispatcher.events) != 0 {
+						t.Fatalf("timeout changed inventory: %d ports, %d events, %v", ports, len(dispatcher.events), err)
+					}
+				})
+			})
+		}
 	}
 }
