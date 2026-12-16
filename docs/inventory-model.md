@@ -278,7 +278,13 @@ interfaces independently from physical NIC cards and cable ports. Each interface
 belongs to a host or hardware item; its optional physical port must belong to the
 same owner. The VLAN, MAC, MTU and administrative enabled flag are documented
 inventory, not live reachability measurements. Interface names are unique within
-an owner. Unassign addresses before deleting their interface.
+an owner.
+
+Deleting a host or hardware item keeps its interfaces and the IP addresses
+assigned to them. The addresses still occupy their allocations in IPAM.
+Use **Network → Interfaces** to assign an interface to another owner. To retire
+the interface, first unassign or delete its addresses in **Network → IP addresses**,
+then delete the interface.
 
 Network → IP addresses stores IPv4/IPv6 allocations with optional interface
 assignment, DNS name and active/reserved/deprecated status. Bare IPs become /32
