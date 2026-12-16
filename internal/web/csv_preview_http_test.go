@@ -84,6 +84,73 @@ func TestCSVPreviewHTTPReviewApplyAndReplay(t *testing.T) {
 	}
 }
 
+func TestCSVInterfaceEnabledOnCreate(t *testing.T) {
+	for _, mode := range []string{"patch", "replace", "direct"} {
+		t.Run(mode, func(t *testing.T) {
+			srv, db := newTestServerDB(t)
+			hostID, err := store.NewHostRepo(db).Create(domain.Host{Name: "edge", Type: "physical"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			importRows := func(doc string) {
+				t.Helper()
+				var rec *httptest.ResponseRecorder
+				if mode == "direct" {
+					rec = uploadCSV(t, srv, "interface", doc)
+				} else {
+					token := csvReviewToken(t, uploadCSVPreview(t, srv, "interface", doc, mode))
+					rec = confirmCSVPreview(t, srv, token)
+				}
+				if rec.Code != http.StatusSeeOther {
+					t.Fatalf("import status=%d body=%s", rec.Code, rec.Body)
+				}
+			}
+			header := "owner_type,owner_id,kind,name"
+			row := "host," + itoa(hostID) + ",physical,"
+			importRows(header + "\n" + row + "default\n")
+			importRows(header + ",enabled\n" + row + "disabled,false\n" + row + "empty,\n")
+
+			repo := store.NewInterfaceRepo(db)
+			interfaces, err := repo.List()
+			if err != nil || len(interfaces) != 3 {
+				t.Fatalf("created interfaces=%v err=%v", interfaces, err)
+			}
+			for _, iface := range interfaces {
+				if want := iface.Name == "default"; iface.Enabled != want {
+					t.Errorf("interface %q enabled=%t, want %t", iface.Name, iface.Enabled, want)
+				}
+			}
+		})
+	}
+}
+
+func TestCSVInterfacePatchPreservesEnabled(t *testing.T) {
+	srv, db := newTestServerDB(t)
+	hostID, err := store.NewHostRepo(db).Create(domain.Host{Name: "edge", Type: "physical"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := store.NewInterfaceRepo(db)
+	for _, enabled := range []bool{false, true} {
+		name := "disabled"
+		if enabled {
+			name = "enabled"
+		}
+		id, err := repo.Create(domain.NetworkInterface{OwnerType: "host", OwnerID: hostID, Kind: "physical", Name: name, Enabled: enabled})
+		if err != nil {
+			t.Fatal(err)
+		}
+		token := csvReviewToken(t, uploadCSVPreview(t, srv, "interface", "id,notes\n"+itoa(id)+",patched\n", "patch"))
+		if rec := confirmCSVPreview(t, srv, token); rec.Code != http.StatusSeeOther {
+			t.Fatalf("patch status=%d body=%s", rec.Code, rec.Body)
+		}
+		got, err := repo.Get(id)
+		if err != nil || got.Enabled != enabled || got.Notes != "patched" {
+			t.Errorf("patch of %q: interface=%+v err=%v", name, got, err)
+		}
+	}
+}
+
 func TestCSVPreviewIndirectPortStaleRollsBack(t *testing.T) {
 	srv, db, dispatcher := portEffectsFixture(t, false)
 	token := csvReviewToken(t, uploadCSVPreview(t, srv, "port", "id,peer_port_id\n1,2\n", "patch"))
