@@ -80,8 +80,7 @@ manifest identifies the source by its database path. Two containers can both
 use `/data/almanaut.db`, so sharing a backup directory could let one instance
 count or prune the other’s snapshots.
 
-Configuration,
-interval, timeout, and retained snapshot count are documented in
+The schedule, time limits and number of retained snapshots are documented in
 [Configuration](configuration.md). The existing scheduled-tasks page provides
 manual triggering and the current run status. The admin-only **Database backups**
 page (`/database-backups`) reads successful snapshots from disk, so their history
@@ -106,8 +105,10 @@ Retention runs only after a successful backup and only recognizes complete
 snapshot directories belonging to the same source path. Unrelated files,
 symlinks, incomplete directories, and directories containing extra files are
 left alone. A failed snapshot does not trigger retention; a retention error is
-reported after the new verified snapshot has been saved.
-Before deleting older snapshots, retention keeps the new snapshot and checks
+reported after the new verified snapshot has been saved. If the retention
+budget expires, check the job log or Scheduled tasks for the timeout. If
+verification regularly needs longer on this volume, increase
+`ALMANAUT_BACKUP_RETENTION_TIMEOUT`. Before deleting older snapshots, retention keeps the new snapshot and checks
 the checksums of the copies needed to satisfy `ALMANAUT_BACKUP_KEEP`. After a
 clock rollback it prefers snapshots dated at or before the new one. If too few
 intact copies exist, cleanup waits for a later successful backup.

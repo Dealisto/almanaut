@@ -56,9 +56,10 @@ runs immediately if no intact snapshot from the past is younger than
 `ALMANAUT_BACKUP_INTERVAL` (default `24h`). Otherwise, **Scheduled tasks**
 shows when the newest such snapshot will reach that age. Repeated restarts
 preserve that deadline. Administrators can use **Run now** during the wait.
-Each completed run starts a fresh interval. Each pass has its own
-`ALMANAUT_BACKUP_TIMEOUT` (default `10m`), and the scheduler runs one copy
-of the job at a time.
+Each completed run starts a fresh interval. Creating, verifying and publishing the snapshot uses `ALMANAUT_BACKUP_TIMEOUT`
+(default `10m`). After publication, retention gets a fresh
+`ALMANAUT_BACKUP_RETENTION_TIMEOUT` (default `30m`) to verify older copies
+and prune. The scheduler runs one copy of the job at a time.
 
 Only a successfully created and verified snapshot can trigger retention cleanup.
 `ALMANAUT_BACKUP_KEEP` defaults to `7` and must be positive. Explicit invalid
