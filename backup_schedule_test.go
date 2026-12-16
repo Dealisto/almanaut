@@ -25,7 +25,7 @@ func TestDatabaseBackupScheduleAcrossRestarts(t *testing.T) {
 			t.Fatal(err)
 		}
 		dir := t.TempDir()
-		cfg := config.Config{BackupInterval: 24 * time.Hour, BackupTimeout: time.Minute}
+		cfg := config.Config{BackupInterval: 24 * time.Hour, BackupTimeout: time.Minute, BackupRetentionTimeout: 2 * time.Minute}
 		var manager *backup.Manager
 		start := func() (*job.Runner, context.CancelFunc) {
 			t.Helper()
@@ -34,7 +34,7 @@ func TestDatabaseBackupScheduleAcrossRestarts(t *testing.T) {
 				t.Fatal(err)
 			}
 			runner := job.New(nil)
-			runner.Register(databaseBackupJob(manager, cfg))
+			runner.Register(manager.Job(cfg.BackupInterval, cfg.BackupTimeout, cfg.BackupRetentionTimeout))
 			ctx, stop := context.WithCancel(t.Context())
 			go runner.Start(ctx)
 			synctest.Wait()
