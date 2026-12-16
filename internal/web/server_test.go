@@ -78,7 +78,11 @@ func newAuthedTestHandler(t *testing.T, db *sql.DB) http.Handler {
 // an unexpected 500 in the failure message.
 func newAuthedTestHandlerWithLogger(t *testing.T, db *sql.DB, logger *log.Logger) http.Handler {
 	t.Helper()
-	return New(Config{
+	return New(authedTestConfig(db, logger))
+}
+
+func authedTestConfig(db *sql.DB, logger *log.Logger) Config {
+	return Config{
 		Hosts: store.NewHostRepo(db), Services: store.NewServiceRepo(db), Networks: store.NewNetworkRepo(db),
 		Domains: store.NewDomainRepo(db), Certificates: store.NewCertificateRepo(db), Backups: store.NewBackupRepo(db),
 		Hardware: store.NewHardwareRepo(db), Subscriptions: store.NewSubscriptionRepo(db), Accounts: store.NewAccountRepo(db),
@@ -88,7 +92,7 @@ func newAuthedTestHandlerWithLogger(t *testing.T, db *sql.DB, logger *log.Logger
 		Logger: logger,
 		Docker: fakeScanner{}, NetScan: fakeNetworkScanner{}, NetOpts: NetDiscoveryOptions{}, Proxmox: fakeProxmoxScanner{}, PVEOpts: ProxmoxOptions{},
 		AuthEnabled: true,
-	})
+	}
 }
 
 func newTestServerWithScanner(t *testing.T, scanner dockerScanner) http.Handler {
@@ -1157,7 +1161,7 @@ func TestExportImport(t *testing.T) {
 		t.Errorf("Content-Type = %q, want application/x-yaml", ct)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "proxmox") || !strings.Contains(body, "version: 4") {
+	if !strings.Contains(body, "proxmox") || !strings.Contains(body, "version: 5") {
 		t.Fatalf("export body unexpected:\n%s", body)
 	}
 

@@ -10,7 +10,7 @@ inventory. Every `ALMANAUT_*` variable used below is described in
 ## Docker
 
 ```bash
-docker run --rm -p 8080:8080 -v almanaut-data:/data ghcr.io/dealisto/almanaut:dev
+docker run --rm -p 8080:8080 -v almanaut-data:/data ghcr.io/dealisto/almanaut:1.3.0
 ```
 
 Open http://localhost:8080 and log in with the admin credentials printed in
@@ -32,7 +32,7 @@ Drop this into `docker-compose.yml` and run `docker compose up -d`:
 ```yaml
 services:
   almanaut:
-    image: ghcr.io/dealisto/almanaut:dev
+    image: ghcr.io/dealisto/almanaut:1.3.0
     container_name: almanaut
     ports:
       - "8080:8080"
@@ -71,7 +71,7 @@ platform, verify it, and run it:
 
 ```bash
 sha256sum -c checksums.txt --ignore-missing
-tar xzf almanaut_1.2.1_linux_amd64.tar.gz
+tar xzf almanaut_1.3.0_linux_amd64.tar.gz
 ALMANAUT_DATA_DIR=./data ./almanaut
 ```
 
@@ -84,6 +84,16 @@ Release channels at a glance:
 | GitHub Release binaries | Versioned archives + checksums for a tagged release |
 
 See [CHANGELOG.md](../CHANGELOG.md) for what changed in each release.
+
+## Upgrading from 1.2.1
+
+1. Before changing the binary or image, stop the old server and copy its data directory, configuration and external secret files. Keep the matching 1.2.1 binary or image. The first 1.3.0 start migrates SQLite automatically. To roll back, stop the new server and restore the saved directory with the old version.
+2. Start 1.3.0 with the existing volume and configuration. Check login, inventory and the dashboard. New YAML exports use format 5. Imports still accept formats 1 through 4. YAML replacement clears operational run history and can require acknowledging protected timer pairings. [Export, import and rollback](export-import.md#export-format-compatibility)
+3. Review the Data page CSV preview before applying a batch. Patch preserves omitted fields on matching rows. Existing integrations posting directly to `/import-csv` retain their immediate replacement behavior. [CSV import](export-import.md#preview-and-apply-csv-changes)
+
+The new Automations inventory can track scheduled jobs without controlling their hosts. Configure run reporting and alerts per job. **Host control is off by default.** To opt in, set `ALMANAUT_AUTOMATION_CONTROL=true` on the server, provision the Linux helper with a local allowlist and pair the timer as an administrator. [Automations](automations.md) · [Host setup](automation-control-host.md)
+
+The upgrade also adds logical interfaces and IP allocations, topology views, reviewed discovery changes and optional SNMP/LLDP observations. Existing hosts start with no agent-protected fields. External backup reporting records job outcomes, while scheduled database snapshots back up Almanaut itself. Review health thresholds and configure a snapshot directory if you want scheduled backups. [Inventory health](inventory-health.md) · [External backup jobs](backup-jobs.md) · [Database snapshots](export-import.md#scheduled-database-backups)
 
 ## From source
 

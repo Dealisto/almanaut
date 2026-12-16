@@ -25,11 +25,9 @@ UI. Export the inventory as YAML, or create and verify a complete database
 snapshot while the server runs; see the [backup guide](docs/export-import.md#complete-backups)
 for scheduled snapshots and the external configuration to preserve separately.
 
-> **Status:** stable — **v1.2.1** is the latest release recorded in this
-> repository. This README and the guides describe the current source tree,
-> including changes under [Unreleased](CHANGELOG.md#unreleased). The `:dev`
-> image follows `master`; versioned images contain only their release's changes.
-> Before upgrading, read the [backup and rollback guidance](docs/export-import.md#export-format-compatibility).
+> **Version 1.3.0.** See the [release notes](CHANGELOG.md) for changes since 1.2.1
+> and the [upgrade guide](docs/installation.md#upgrading-from-121) for backup,
+> import compatibility and optional host control.
 
 ## Features
 
@@ -41,9 +39,9 @@ for scheduled snapshots and the external configuration to preserve separately.
   CSV patch previews with stale-change detection.
 - **Backup evidence and health policy** — verified database snapshots, external
   backup run reports and configurable inventory health rules.
-- **17 entity types** — hosts, services, networks, domains, certificates,
+- **20 entity types** — hosts, services, networks, domains, certificates,
   backups, hardware, subscriptions, accounts, sites, locations, racks,
-  contacts, VLANs, IP reservations, NICs, and ports
+  contacts, VLANs, IP reservations, NICs, ports, logical interfaces, IP addresses, and automations
 - **Relationships & a neighbourhood graph** on every detail page (a service
   *runs on* a host, *is backed up by* a backup, *administered by* a contact…)
 - **Global search** across every entity type, tags, and custom-field values
@@ -66,6 +64,8 @@ for scheduled snapshots and the external configuration to preserve separately.
   follow connected peers, and export the view as SVG
 
 **Automation & integrations**
+
+- [Scheduled automations](docs/automations.md) with run history, reporting deadlines, opt-in alerts and private script copies.
 
 - **Auto-discovery** from Docker / Podman (via the socket), a network subnet scan,
   Proxmox VE, and XCP-ng via Xen Orchestra — review and import without
@@ -97,8 +97,8 @@ for scheduled snapshots and the external configuration to preserve separately.
   **bulk actions** on the current list page
 - **Live checks** — TCP liveness for hosts and services, TLS certificate
   probing, and scheduled discovery runs, all on one scheduled-tasks page
-- **YAML export/import** of the whole inventory, plus additive per-entity
-  **CSV import**
+- **YAML export/import** of the whole inventory, plus per-entity
+  **CSV import with patch or replacement previews**
 - **Database backups** — verified live snapshots, optional scheduling and
   retention, a persistent snapshot list, and offline verification commands
 - **Dark mode** (System / Light / Dark), Docker `HEALTHCHECK`, multi-arch
@@ -121,7 +121,7 @@ Proxmox service and nightly backup):
 ## Quick start
 
 ```bash
-docker run --rm -p 8080:8080 -v almanaut-data:/data ghcr.io/dealisto/almanaut:dev
+docker run --rm -p 8080:8080 -v almanaut-data:/data ghcr.io/dealisto/almanaut:1.3.0
 ```
 
 Open http://localhost:8080 and log in with the admin credentials printed in the
@@ -141,7 +141,7 @@ The full documentation lives in [`docs/`](docs/README.md):
 | [SNMP and LLDP](docs/snmp.md) | Configure read-only collection and review inventory changes |
 | [Configuration](docs/configuration.md) | Every environment variable, secrets from files, reverse proxy & TLS, the security model |
 | [Authentication & access control](docs/authentication.md) | Roles, sessions, login throttling, lockout recovery, TOTP 2FA, reverse-proxy SSO, the audit log |
-| [The inventory model](docs/inventory-model.md) | The 17 entity types, sites/locations/racks, NICs & ports, IPAM, custom fields, attachments, history |
+| [The inventory model](docs/inventory-model.md) | Catalog entity types, sites/locations/racks, NICs & ports, IPAM, custom fields, attachments, history |
 | [Lists, saved views & bulk editing](docs/lists-and-views.md) | Filtering and sorting, saved views, bulk actions on list pages |
 | [Inventory health](docs/inventory-health.md) | The health report and its audit rules, stale entities, the checks page, impact analysis |
 | [Auto-discovery](docs/discovery.md) | Docker / Podman containers, network scan, Proxmox VE, XCP-ng via Xen Orchestra |

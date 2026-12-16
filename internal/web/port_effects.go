@@ -5,7 +5,6 @@ import (
 
 	"github.com/Dealisto/almanaut/internal/domain"
 	"github.com/Dealisto/almanaut/internal/store"
-	"github.com/Dealisto/almanaut/internal/webhook"
 )
 
 func portConnectionEffects(ports *store.PortRepo, rs resource[domain.Port]) func(*sql.Tx, *domain.Port, *domain.Port) (mutationEffects, error) {
@@ -21,7 +20,7 @@ func portConnectionEffects(ports *store.PortRepo, rs resource[domain.Port]) func
 		if err != nil {
 			return nil, err
 		}
-		return recordPortEffects(tx, rs, before), nil
+		return recordRelatedUpdates(tx, rs, before), nil
 	}
 }
 
@@ -34,21 +33,6 @@ func nicPortEffects(ports *store.PortRepo, rs resource[domain.Port]) func(*sql.T
 		if err != nil {
 			return nil, err
 		}
-		return recordPortEffects(tx, rs, before), nil
-	}
-}
-
-func recordPortEffects(tx *sql.Tx, rs resource[domain.Port], before []domain.Port) mutationEffects {
-	return func(d handlerDeps, actor string, events *[]webhook.Event) error {
-		for _, old := range before {
-			current, err := rs.repo.GetTx(tx, old.ID)
-			if err != nil {
-				return err
-			}
-			if err := rs.recordUpdateTx(tx, d, old, current, actor, events); err != nil {
-				return err
-			}
-		}
-		return nil
+		return recordRelatedUpdates(tx, rs, before), nil
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ type Snapshot struct {
 	Networks       []domain.Network          `yaml:"networks"`
 	Domains        []domain.Domain           `yaml:"domains"`
 	Certificates   []domain.Certificate      `yaml:"certificates"`
+	Automations    []domain.Automation       `yaml:"automations"`
 	Backups        []domain.Backup           `yaml:"backups"`
 	Hardware       []domain.Hardware         `yaml:"hardware"`
 	Subscriptions  []domain.Subscription     `yaml:"subscriptions"`
@@ -83,6 +85,7 @@ func ExportContext(ctx context.Context, db *sql.DB) (Snapshot, error) {
 		Networks:          exportList(&listErr, NewNetworkRepo(db).WithTx(tx).List),
 		Domains:           exportList(&listErr, NewDomainRepo(db).WithTx(tx).List),
 		Certificates:      exportList(&listErr, NewCertificateRepo(db).WithTx(tx).List),
+		Automations:       exportList(&listErr, NewAutomationRepo(db).WithTx(tx).List),
 		Backups:           exportList(&listErr, NewBackupRepo(db).WithTx(tx).List),
 		Hardware:          exportList(&listErr, NewHardwareRepo(db).WithTx(tx).List),
 		Subscriptions:     exportList(&listErr, NewSubscriptionRepo(db).WithTx(tx).List),
@@ -115,6 +118,9 @@ func ExportContext(ctx context.Context, db *sql.DB) (Snapshot, error) {
 			snap.Tags[i].Name = "#" + snap.Tags[i].Name
 		}
 	}
+	for i := range snap.Automations {
+		snap.Automations[i].MonitoringSince = ""
+	}
 	return snap, nil
 }
 
@@ -132,7 +138,7 @@ func exportList[T any](err *error, list func() ([]T, error)) []T {
 }
 
 // snapshotVersion is the Snapshot format Export writes and Import reads.
-const snapshotVersion = 4
+const snapshotVersion = 5
 
 // ImportValidationError identifies invalid snapshot input whose message can be
 // shown to the user. Database and transaction failures remain ordinary errors
@@ -186,6 +192,7 @@ func ImportContext(ctx context.Context, db *sql.DB, snap Snapshot) error {
 		validateAll("network", snap.Networks, func(n domain.Network) int64 { return n.ID }),
 		validateAll("domain", snap.Domains, func(d domain.Domain) int64 { return d.ID }),
 		validateAll("certificate", snap.Certificates, func(c domain.Certificate) int64 { return c.ID }),
+		validateAll("automation", snap.Automations, func(a domain.Automation) int64 { return a.ID }),
 		validateAll("backup", snap.Backups, func(b domain.Backup) int64 { return b.ID }),
 		validateAll("hardware", snap.Hardware, func(h domain.Hardware) int64 { return h.ID }),
 		validateAll("subscription", snap.Subscriptions, func(s domain.Subscription) int64 { return s.ID }),
@@ -268,13 +275,16 @@ func ImportContext(ctx context.Context, db *sql.DB, snap Snapshot) error {
 
 	return WithTxContext(ctx, db, func(tx *sql.Tx) error {
 		if err := replaceInventory(tx, snap); err != nil {
+			if c := automationDetachConstraint(err); c != nil {
+				return &ImportValidationError{c}
+			}
 			return err
 		}
 		if err := reconcileSideTables(tx); err != nil {
 			return err
 		}
 		n := len(snap.DiscoveryBindings) + len(snap.HostTypes) + len(snap.Hosts) + len(snap.Services) + len(snap.Networks) + len(snap.Domains) +
-			len(snap.Certificates) + len(snap.Backups) + len(snap.Hardware) +
+			len(snap.Certificates) + len(snap.Backups) + len(snap.Automations) + len(snap.Hardware) +
 			len(snap.Subscriptions) + len(snap.Accounts) + len(snap.VLANs) + len(snap.Reservations) + len(snap.Contacts) +
 			len(snap.Sites) + len(snap.Locations) + len(snap.Racks) +
 			len(snap.NICs) + len(snap.Ports) +
@@ -310,7 +320,7 @@ func validateUniqueImportKeys[T any, K comparable](label string, items []T, id f
 // Import clears and refills exactly these. TestEveryTableIsClassified fails
 // when a migration adds a table that is in neither this list nor one of the
 // documented exclusions, so a new entity cannot silently miss the export.
-var inventoryTables = []string{"ip_addresses", "network_interfaces", "discovery_bindings", "hosts", "host_types", "services", "networks", "domains", "certificates", "backups", "hardware", "subscriptions", "accounts", "vlans", "ip_reservations", "contacts", "sites", "locations", "racks", "nics", "ports", "relationships", "tags", "journal_entries", "custom_field_values", "custom_field_definitions"}
+var inventoryTables = []string{"ip_addresses", "network_interfaces", "discovery_bindings", "automations", "hosts", "host_types", "services", "networks", "domains", "certificates", "backups", "hardware", "subscriptions", "accounts", "vlans", "ip_reservations", "contacts", "sites", "locations", "racks", "nics", "ports", "relationships", "tags", "journal_entries", "custom_field_values", "custom_field_definitions"}
 
 // replaceInventory clears every table and re-inserts snap within tx. It must run
 // inside WithTx, which owns begin/commit/rollback and is panic-safe, so any
@@ -360,6 +370,16 @@ func replaceInventory(tx *sql.Tx, snap Snapshot) error {
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			h.ID, h.Name, h.Type, h.OS, h.CPU, h.RAM, h.Disk, h.Status, string(raw), h.Notes, h.RackID, h.RackPosition, h.UHeight, h.CheckAddress, encodeAgentProtection(h.AgentProtectedFields)); err != nil {
 			return err
+		}
+	}
+	automations := &AutomationRepo{db: tx}
+	for _, a := range snap.Automations {
+		if _, err := automations.insert(a, &a.ID); err != nil {
+			var invalid *ConstraintError
+			if errors.As(err, &invalid) {
+				return &ImportValidationError{fmt.Errorf("automation %d: %w", a.ID, invalid)}
+			}
+			return fmt.Errorf("insert automation %d: %w", a.ID, err)
 		}
 	}
 	for _, s := range snap.Services {
@@ -537,7 +557,7 @@ func replaceInventory(tx *sql.Tx, snap Snapshot) error {
 // entity, for the side tables keyed by (entity_type, entity_id).
 var entityTables = map[string]string{
 	"host": "hosts", "service": "services", "network": "networks", "domain": "domains",
-	"certificate": "certificates", "backup": "backups", "hardware": "hardware",
+	"certificate": "certificates", "backup": "backups", "automation": "automations", "hardware": "hardware",
 	"subscription": "subscriptions", "account": "accounts", "site": "sites",
 	"location": "locations", "rack": "racks", "contact": "contacts", "vlan": "vlans",
 	"reservation": "ip_reservations", "nic": "nics", "port": "ports", "interface": "network_interfaces", "ipaddress": "ip_addresses",
@@ -616,6 +636,9 @@ func dropDanglingRefs(snap Snapshot) (Snapshot, int) {
 	}
 	for _, x := range snap.Certificates {
 		collect("certificate", x.ID)
+	}
+	for _, x := range snap.Automations {
+		collect("automation", x.ID)
 	}
 	for _, x := range snap.Backups {
 		collect("backup", x.ID)

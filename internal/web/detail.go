@@ -31,6 +31,7 @@ type childrenSection struct {
 // detailExtras bundles the optional, entity-specific detail-page sections so
 // renderDetailExtra keeps a fixed parameter list as more are added.
 type detailExtras struct {
+	automation   *automationSummary
 	ipam         *ipamSection
 	children     *childrenSection
 	elevation    *elevationSection
@@ -54,6 +55,7 @@ type relatedItem struct {
 }
 
 type detailData struct {
+	Automation   *automationSummary
 	Title        string
 	Heading      string
 	EntityType   string
@@ -231,6 +233,7 @@ func renderDetailExtra(
 		Tags:         tagList,
 		Related:      related,
 		GraphSVG:     buildNeighborhoodSVG(heading, neighbors),
+		Automation:   extras.automation,
 		IPAM:         extras.ipam,
 		Children:     extras.children,
 		Elevation:    extras.elevation,

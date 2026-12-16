@@ -39,14 +39,16 @@ const (
 	// POST /api/agent/report and nothing else. It deliberately fails CanWrite so
 	// the generic entity API stays closed to it.
 	ScopeAgent Scope = "agent"
+	// ScopeAutomationReport permits only submitting automation run evidence.
+	ScopeAutomationReport Scope = "automation-report"
 )
 
 // Scopes lists the valid token scopes (for form selectors).
-var Scopes = []Scope{ScopeReadWrite, ScopeReadOnly, ScopeAgent}
+var Scopes = []Scope{ScopeReadWrite, ScopeReadOnly, ScopeAgent, ScopeAutomationReport}
 
 // Valid reports whether s is one of the built-in scopes.
 func (s Scope) Valid() bool {
-	return s == ScopeReadOnly || s == ScopeReadWrite || s == ScopeAgent
+	return s == ScopeReadOnly || s == ScopeReadWrite || s == ScopeAgent || s == ScopeAutomationReport
 }
 
 // CanWrite reports whether a token with this scope may perform mutations.

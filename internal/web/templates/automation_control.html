@@ -1,0 +1,83 @@
+{{define "content"}}
+<div class="page-header">
+  <div class="ph-titles"><span class="ph-eyebrow">{{.Automation.Name}}</span><h1>Timer control</h1></div>
+  <a class="btn" href="/automations/{{.Automation.ID}}">Automation details</a>
+</div>
+{{with .Automation.RetainedPause}}{{if .PairingID}}
+<section class="panel"><h2>Last confirmed pause on a detached host</h2>
+  <p>Target <code>{{.Target}}</code>{{with .Host}} on {{.}}{{end}} was paused since {{template "automation-time" .Since}} by {{.Actor}}. Last observed {{template "automation-time" .ObservedAt}}.</p>
+  <form class="stack" method="post">{{csrfField}}
+    <input type="hidden" name="pairing_id" value="{{.PairingID}}">
+    <label class="check"><input type="checkbox" required name="confirm" value="clear_pause"><span>I checked the timer on the detached host and want to clear this saved observation.</span></label>
+    <button class="btn" name="action" value="clear_pause">Clear saved pause</button>
+  </form>
+</section>
+{{end}}{{end}}
+{{if .RecoveryOnly}}
+<section class="panel"><p>Timer control is disabled.</p>{{if .RequiresDetachAcknowledgement}}<p>The pairing for target <code>{{.Target}}</code> requires an acknowledged detach.</p>{{template "automation-pause" .Automation}}{{end}}</section>
+{{if .RequiresDetachAcknowledgement}}{{template "control-revoke" .}}{{end}}
+{{else if ne .Automation.SchedulerKind "systemd"}}
+<section class="panel"><p>This automation uses {{.Automation.SchedulerKind}}. Host control requires a systemd timer.</p></section>
+{{else if not .PairingID}}
+<section class="panel"><h2>Pair a host helper</h2>
+  <form class="stack" method="post">{{csrfField}}
+    <label>Host-local target ID<input name="target" required pattern="[a-z][a-z0-9_\-]{0,47}" maxlength="48" placeholder="nightly"></label>
+    <label class="check"><input type="checkbox" required name="confirm" value="pair"><span>Allow the helper for this target to receive confirmed actions.</span></label>
+    <button class="btn btn-primary" name="action" value="pair">Create pairing</button>
+  </form>
+</section>
+{{else}}
+{{if .Credential}}<section class="panel"><h2>Pairing credential</h2><p>Save this credential on the host now. It is shown once.</p><p class="script-digest"><code id="control-credential">{{.Credential}}</code></p></section>{{end}}
+<section class="panel control-actions"><h2>Request an action</h2>
+  <div class="control-action-buttons">{{range .Forms}}<a class="btn{{if eq $.SelectedAction .Action}} btn-primary{{end}}" href="?action={{.Action}}#control-confirmation">{{.Label}}</a>{{end}}</div>
+  {{range .Forms}}{{if eq $.SelectedAction .Action}}
+  <div id="control-confirmation"><h3>Confirm: {{.Label}}</h3>
+  <form class="stack" method="post">{{csrfField}}
+    <input type="hidden" name="pairing_id" value="{{$.PairingID}}">
+    <input type="hidden" name="request_id" value="{{$.RequestID}}">
+    {{if eq .Action "reschedule"}}
+    <label>Schedule type<select name="kind" id="control-kind"><option value="interval">Interval</option><option value="daily">Daily</option><option value="weekly">Weekly</option></select></label>
+    <div data-control-schedule="interval"><label>Interval in minutes<input type="number" min="1" max="10080" name="minutes"></label></div>
+    <div data-control-schedule="calendar"><label>Hour on host (0–23)<input type="number" name="hour" min="0" max="23"></label><label>Minute (0–59)<input type="number" name="minute" min="0" max="59"></label></div>
+    <fieldset data-control-schedule="weekly"><legend>Weekdays</legend>{{range $i,$day := $.Weekdays}}<label class="check"><input type="checkbox" name="weekdays" value="{{$i}}"><span>{{$day}}</span></label>{{end}}</fieldset>
+    {{end}}
+    <label class="check"><input type="checkbox" name="confirm" required value="{{.Action}}"><span>{{.Confirmation}}</span></label>
+    <button class="btn btn-primary" name="action" value="{{.Action}}">Confirm {{.Label}}</button>
+  </form></div>{{end}}{{end}}
+</section>
+<section class="panel"><h2>On the host</h2>
+  <p><strong>{{if .Offline}}Helper offline{{else}}Helper online{{end}}</strong></p>
+  {{with .Observed}}
+  <p>Observed {{template "automation-time" $.ObservedAt}}.</p>
+  {{if $.NeedsObservation}}<p><strong>Awaiting a new observation after a timer change. The values below describe the previous observation.</strong></p>{{end}}{{if .Paused}}{{template "automation-pause" $.Automation}}{{end}}
+  <dl class="def-grid">
+    <div class="field-pair"><dt>Timer</dt><dd>{{if .Enabled}}Enabled{{else}}Disabled{{end}}{{if .Paused}}, paused{{end}}</dd></div>
+    <div class="field-pair"><dt>Service</dt><dd>{{if .Running}}Running{{else}}Idle{{end}}</dd></div>
+    <div class="field-pair"><dt>Schedule</dt><dd>{{with .Schedule}}{{.String}}{{else}}Unavailable{{end}}</dd></div>
+    <div class="field-pair"><dt>Host time zone</dt><dd>{{.TimeZone}}</dd></div>
+    <div class="field-pair"><dt>Last activation</dt><dd>{{template "automation-time" .LastAt}}</dd></div>
+    <div class="field-pair"><dt>Next activation</dt><dd>{{template "automation-time" .NextAt}}</dd></div>
+  </dl>
+  {{else}}<p>Waiting for a timer observation.</p>{{end}}
+  <div class="control-documented"><h3>Documented configuration</h3>
+  <p>{{if .Automation.Enabled}}Enabled{{else}}Disabled{{end}} · {{if .Automation.Schedule}}{{.Automation.Schedule}}{{else}}Schedule unspecified{{end}}</p>
+  {{if .ScheduleDrift}}<p><strong>The reported schedule differs from the documented schedule.</strong></p>{{if .CanSync}}<form method="post">{{csrfField}}<input type="hidden" name="pairing_id" value="{{.PairingID}}"><input type="hidden" name="sync_version" value="{{.SyncVersion}}"><button class="btn" name="action" value="sync_documentation">Update the documentation to match the host</button></form>{{end}}{{end}}
+  {{if .EnabledDrift}}<p><strong>The reported enablement differs from the documented configuration.</strong></p>{{end}}</div>
+  <details class="control-technical"><summary>Technical details</summary><p>Target: <code>{{.Target}}</code></p><p>Last poll: {{template "automation-time" .LastPoll}}</p>{{with .Observed}}<p>Raw OnCalendar / schedule: <code>{{.Effective}}</code></p>{{end}}</details>
+</section>
+{{if .Recent}}<section class="panel"><h2>Recent requests</h2>
+  <div class="control-requests">{{range .Recent}}<dl class="control-request"><div><dt>Action</dt><dd>{{if eq .Action "run_now"}}Run now{{else if eq .Action "reschedule"}}Change schedule{{else if eq .Action "pause"}}Pause{{else if eq .Action "resume"}}Resume{{else}}{{.Action}}{{end}}</dd></div><div><dt>Requested</dt><dd>{{template "automation-time" .IssuedAt}}</dd></div><div><dt>Requested by</dt><dd>{{.Actor}}</dd></div><div><dt>Result</dt><dd>{{if eq .State "authorization_lost"}}Canceled · administrator access ended{{else if eq .State "authorization_lost_after_delivery"}}Administrator access ended after delivery · outcome unknown{{else if eq .State "timed_out"}}Timed out after delivery · outcome unknown{{else if eq .State "dispatched"}}Delivered · awaiting receipt{{else if eq .State "queued"}}Queued · awaiting helper{{else if eq .State "schedule_too_soon"}}Refused · the host could not verify a safe first timer deadline. Wait until after the next run and retry, choose a longer interval, or pause the timer before changing its schedule.{{else}}{{.State}}{{end}}</dd></div></dl>{{end}}</div>
+</section>{{end}}
+{{template "control-revoke" .}}
+{{end}}
+{{end}}
+
+{{define "control-revoke"}}
+<section class="panel"><h2>Revoke pairing</h2>
+  <form class="stack" method="post">{{csrfField}}<input type="hidden" name="pairing_id" value="{{.PairingID}}">
+    <label class="check"><input type="checkbox" name="confirm" value="revoke" required><span>Invalidate the helper credential and abandon outstanding requests. An already delivered action may still complete on the host.</span></label>
+    {{if .RequiresDetachAcknowledgement}}<label class="check"><input type="checkbox" required name="acknowledge_detach" value="on"><span>I understand that the timer may remain paused on the host and a delivered request may still complete. I will verify the timer on that host.</span></label>{{end}}
+    <button class="btn btn-danger" name="action" value="revoke">Revoke pairing</button>
+  </form>
+</section>
+{{end}}

@@ -6,6 +6,18 @@
   </div>
 </div>
 
+<section class="panel" id="automation-health">
+<h2>Automation runs</h2>
+{{range .AutomationGroups}}
+<div class="attn-group attn-{{.Severity}}">
+  <h3 class="attn-title"><span class="sev sev-{{.Severity}}"></span>{{.Title}}<span class="attn-count">{{len .Items}}</span></h3>
+  <ul class="attn-list">{{range .Items}}<li><a href="{{.URL}}"><span>{{.Label}}</span>{{icon "chevron"}}</a></li>{{end}}</ul>
+</div>
+{{else}}
+<p class="muted">No failed or late automations.</p>
+{{end}}
+</section>
+
 <section class="panel">
 <h2>Services without a backup</h2>
 {{if .UnbackedServices}}

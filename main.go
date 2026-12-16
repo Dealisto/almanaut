@@ -124,19 +124,17 @@ func main() {
 	// page reflects it); it is always constructed so /tasks is always mounted
 	// for admins, even before any job is registered below.
 	runner := job.New(log.Default())
+	runner.Register(job.Definition{
+		Name: "private-script-cleanup", Title: "Private script database cleanup", Interval: time.Minute, MaxBackoff: time.Hour, Timeout: time.Hour,
+		Run: func(ctx context.Context) error { return store.CleanupAutomationScripts(ctx, db) },
+	})
 	var databaseBackups *backup.Manager
 	if cfg.BackupDir != "" {
 		manager, err := backup.New(db, dbPath, cfg.BackupDir, cfg.BackupKeep, version)
 		if err != nil {
 			log.Fatalf("configure database backups: %v", err)
 		}
-		runner.Register(job.Definition{
-			Name:     "database-backup",
-			Title:    "Database backup",
-			Interval: cfg.BackupInterval,
-			Timeout:  cfg.BackupTimeout,
-			Run:      manager.Run,
-		})
+		runner.Register(manager.Job(cfg.BackupInterval, cfg.BackupTimeout, cfg.BackupRetentionTimeout))
 		databaseBackups = manager
 	}
 
@@ -211,6 +209,7 @@ func main() {
 		SNMPSources:            webSNMP,
 		NetScan:                discovery.NewNetworkScanner(),
 		NetOpts:                web.NetDiscoveryOptions{Enabled: cfg.NetworkScanEnabled, DefaultSubnet: cfg.ScanSubnet},
+		AutomationControl:      cfg.AutomationControl,
 		AuthEnabled:            true,
 		SecureCookies:          cfg.SecureCookies,
 		Version:                version,
@@ -228,6 +227,12 @@ func main() {
 	// Do not put a typed nil in the optional backup interface.
 	if databaseBackups != nil {
 		webConfig.DatabaseBackups = databaseBackups
+	}
+	if cfg.AutomationControl {
+		runner.Register(job.Definition{
+			Name: "automation-control-expiry", Title: "Expire automation control requests", Interval: time.Minute,
+			Run: func(ctx context.Context) error { return store.ExpireAutomationControl(ctx, db) },
+		})
 	}
 	handler := web.New(webConfig)
 	srv := &http.Server{
@@ -248,21 +253,33 @@ func main() {
 		}
 	}()
 
-	// Expiry notifications are opt-in: only run when at least one channel is
-	// configured. Every configured channel receives each alert (fan-out).
+	// Automation alerts track receipts per destination. Other notification jobs
+	// share the same channel clients through the existing fan-out sender.
+	var channels []notify.AutomationChannel
 	var senders []notify.Sender
+	addChannel := func(name, endpoint string, sender notify.Sender) {
+		channels = append(channels, notify.NewAutomationChannel(name, endpoint, sender))
+		senders = append(senders, sender)
+	}
 	if cfg.NtfyURL != "" {
-		senders = append(senders, notify.NewNtfyClient(cfg.NtfyURL, cfg.NtfyToken))
+		addChannel("ntfy", cfg.NtfyURL, notify.NewNtfyClient(cfg.NtfyURL, cfg.NtfyToken))
 	}
 	if cfg.DiscordWebhookURL != "" {
-		senders = append(senders, notify.NewDiscordClient(cfg.DiscordWebhookURL))
+		addChannel("discord", cfg.DiscordWebhookURL, notify.NewDiscordClient(cfg.DiscordWebhookURL))
 	}
 	// Shared across every notification-emitting job; a no-op success when no
 	// channel is configured, so it is always safe to build.
 	sender := notify.NewMultiSender(senders...)
-	// The expiry-notifications job is registered only when a channel is
-	// configured, preserving the opt-in.
+	// Register notification jobs when at least one destination is configured.
 	if len(senders) > 0 {
+		automationAlerts := notify.NewAutomationNotifier(db, channels)
+		automationAlerts.ControlEnabled = cfg.AutomationControl
+		runner.Register(job.Definition{
+			Name:     "automation-alerts",
+			Title:    "Automation alerts",
+			Interval: cfg.AutomationAlertInterval,
+			Run:      automationAlerts.Run,
+		})
 		notifier := notify.New(
 			store.NewCertificateRepo(db),
 			store.NewHardwareRepo(db),

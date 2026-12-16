@@ -21,11 +21,20 @@ type RunFunc func(ctx context.Context) error
 
 // Definition registers a recurring job with the runner.
 type Definition struct {
-	Name     string        // stable identifier, unique within a runner
-	Title    string        // human-readable label for the admin page
-	Interval time.Duration // delay after a completed pass; <=0 => runs only at startup and on manual trigger
-	Timeout  time.Duration // per-pass bound; <=0 => defaultTimeout
-	Run      RunFunc
+	Name       string        // stable identifier, unique within a runner
+	Title      string        // human-readable label for the admin page
+	Interval   time.Duration // delay after a completed pass; <=0 => runs only at startup and on manual trigger
+	MaxBackoff time.Duration // if greater than Interval, double the delay on consecutive failures up to this cap
+	Timeout    time.Duration // per-pass bound; <=0 => defaultTimeout
+	Run        RunFunc
+
+	// RunManagesTimeout lets a multi-phase Run bound each phase from the parent
+	// context. Timeout still bounds StartupDelay.
+	RunManagesTimeout bool
+
+	// StartupDelay uses the interval and persisted history to postpone the first
+	// recurring pass. A missing callback, zero delay or lookup error runs it now.
+	StartupDelay func(context.Context, time.Duration) (time.Duration, error)
 }
 
 // Status is an immutable snapshot of a job's live state.
@@ -45,13 +54,14 @@ type job struct {
 	def     Definition
 	trigger chan struct{} // size 1: coalesces manual runs
 
-	mu      sync.Mutex
-	lastRun time.Time
-	nextRun time.Time
-	lastErr string
-	lastDur time.Duration
-	running bool
-	runs    int64
+	mu         sync.Mutex
+	lastRun    time.Time
+	nextRun    time.Time
+	lastErr    string
+	lastDur    time.Duration
+	retryDelay time.Duration
+	running    bool
+	runs       int64
 }
 
 func (j *job) status() Status {
@@ -119,7 +129,7 @@ func (r *Runner) Trigger(name string) bool {
 	return false
 }
 
-// Start runs one immediate pass of every job, then waits its interval after
+// Start runs each job after its optional startup delay, then waits its interval after
 // each completed pass. Manual triggers run early and restart that delay. Runs
 // continue until ctx is cancelled. Call it in a goroutine; it
 // blocks until ctx ends and all job loops have stopped.
@@ -141,40 +151,66 @@ func (r *Runner) Start(ctx context.Context) {
 
 func (r *Runner) loop(ctx context.Context, j *job) {
 	defer func() { j.mu.Lock(); j.nextRun = time.Time{}; j.mu.Unlock() }()
+	if j.def.StartupDelay != nil && j.def.Interval > 0 {
+		var delay time.Duration
+		err := r.runSafely(ctx, j, j.def.Timeout, func(ctx context.Context) error {
+			var err error
+			delay, err = j.def.StartupDelay(ctx, j.def.Interval)
+			return err
+		})
+		if err != nil {
+			r.log.Printf("job %q: cannot determine startup delay: %v", j.def.Name, err)
+		} else if delay > 0 {
+			next := time.Now().Add(delay)
+			j.mu.Lock()
+			j.nextRun = next
+			j.mu.Unlock()
+			j.wait(ctx, next)
+		}
+	}
 	for ctx.Err() == nil {
 		r.pass(ctx, j)
 		if ctx.Err() != nil {
 			return
 		}
-		var timer *time.Timer
-		var tick <-chan time.Time
-		if j.def.Interval > 0 {
-			timer = time.NewTimer(time.Until(j.status().NextRun))
-			tick = timer.C
-		}
-		select {
-		case <-ctx.Done():
-		case <-tick:
-		case <-j.trigger:
-		}
-		if timer != nil {
-			timer.Stop()
-		}
+		j.wait(ctx, j.status().NextRun)
 	}
 }
 
-// runSafely calls j's RunFunc, turning a panic into an error: a job runs on a
-// bare goroutine, where an unrecovered panic would take down the whole server.
-// The pass is then recorded as failed like any other, and the job keeps its
-// schedule.
-func (r *Runner) runSafely(ctx context.Context, j *job) (err error) {
+// wait returns on the scheduled deadline, a manual trigger, or shutdown.
+// A zero deadline leaves a trigger-only job idle.
+func (j *job) wait(ctx context.Context, next time.Time) {
+	var tick <-chan time.Time
+	if !next.IsZero() {
+		timer := time.NewTimer(time.Until(next))
+		defer timer.Stop()
+		tick = timer.C
+	}
+	select {
+	case <-ctx.Done():
+	case <-tick:
+	case <-j.trigger:
+	}
+}
+
+// runSafely applies the requested timeout and converts callback panics to errors.
+func (r *Runner) runSafely(ctx context.Context, j *job, timeout time.Duration, run RunFunc) (err error) {
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
 	defer func() {
 		if p := recover(); p != nil {
 			r.log.Printf("job %q panicked: %v\n%s", j.def.Name, p, debug.Stack())
 			err = fmt.Errorf("panic: %v", p)
 		}
 	}()
-	return j.def.Run(ctx)
+	if err := run(ctx); err != nil {
+		return err
+	}
+	// A callback can stop on cancellation without returning its own error.
+	return ctx.Err()
 }
 
 // pass runs one bounded execution of j and records the outcome. One pass at a
@@ -186,23 +222,30 @@ func (r *Runner) pass(ctx context.Context, j *job) {
 	j.mu.Unlock()
 
 	start := time.Now()
-	runCtx, cancel := context.WithTimeout(ctx, j.def.Timeout)
-	err := r.runSafely(runCtx, j)
-	// A callback can stop on cancellation without returning ctx.Err(). Do not
-	// advertise that interrupted pass as successful. Inspect before cancel,
-	// which would otherwise turn every successful pass into a canceled one.
-	if err == nil {
-		err = runCtx.Err()
+	timeout := j.def.Timeout
+	if j.def.RunManagesTimeout {
+		timeout = 0
 	}
-	cancel()
+	err := r.runSafely(ctx, j, timeout, j.def.Run)
 
 	j.mu.Lock()
 	j.running = false
 	j.runs++
 	j.lastRun = start
 	j.lastDur = time.Since(start)
-	if j.def.Interval > 0 && ctx.Err() == nil {
-		j.nextRun = time.Now().Add(j.def.Interval)
+	delay := j.def.Interval
+	backoff := delay > 0 && j.def.MaxBackoff > delay
+	firstFailure := j.retryDelay == 0
+	if backoff && err != nil {
+		// Cap before adding to avoid overflowing a duration.
+		prior := max(delay, j.retryDelay)
+		delay = prior + min(prior, j.def.MaxBackoff-prior)
+		j.retryDelay = delay
+	} else {
+		j.retryDelay = 0
+	}
+	if delay > 0 && ctx.Err() == nil {
+		j.nextRun = time.Now().Add(delay)
 	}
 	if err != nil {
 		j.lastErr = err.Error()
@@ -212,6 +255,10 @@ func (r *Runner) pass(ctx context.Context, j *job) {
 	j.mu.Unlock()
 
 	if err != nil {
-		r.log.Printf("job %q: %v", j.def.Name, err)
+		if !backoff {
+			r.log.Printf("job %q: %v", j.def.Name, err)
+		} else if firstFailure {
+			r.log.Printf("job %q: %v. Retrying in %s with backoff up to %s; see Scheduled tasks for current status", j.def.Name, err, delay, j.def.MaxBackoff)
+		}
 	}
 }

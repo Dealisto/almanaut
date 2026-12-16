@@ -213,3 +213,10 @@ func TestAgentTablesCreated(t *testing.T) {
 		t.Fatal("duplicate agent_id was accepted, want UNIQUE violation")
 	}
 }
+
+func applyMigration(db *sql.DB, version, statements string) error {
+	return WithTx(db, func(tx *sql.Tx) error {
+		_, err := applyMigrationTx(tx, version, statements)
+		return err
+	})
+}

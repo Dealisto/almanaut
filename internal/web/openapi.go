@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Dealisto/almanaut/internal/agentapi"
+	"github.com/Dealisto/almanaut/internal/automationcontrol"
 	"github.com/Dealisto/almanaut/internal/domain"
 )
 
@@ -29,12 +30,16 @@ type oaSchema struct {
 	Properties                *oaProps
 	AdditionalProperties      *oaSchema // non-nil marks a free-form/typed object map; empty node → `true`
 	Description               string
+	Required                  []string
+	Enum                      []string
+	OneOf                     []*oaSchema
+	Closed                    bool
 	Minimum, Maximum, Default *int
 }
 
 func (s *oaSchema) isEmpty() bool {
 	return s.Ref == "" && s.Type == "" && s.Format == "" && !s.Nullable &&
-		s.Items == nil && s.Properties == nil && s.AdditionalProperties == nil && s.Description == "" && s.Minimum == nil && s.Maximum == nil && s.Default == nil
+		s.Items == nil && s.Properties == nil && s.AdditionalProperties == nil && s.Description == "" && len(s.Required) == 0 && len(s.Enum) == 0 && len(s.OneOf) == 0 && !s.Closed && s.Minimum == nil && s.Maximum == nil && s.Default == nil
 }
 
 func (s *oaSchema) MarshalJSON() ([]byte, error) {
@@ -57,7 +62,18 @@ func (s *oaSchema) MarshalJSON() ([]byte, error) {
 	if s.Properties != nil && len(s.Properties.keys) > 0 {
 		m["properties"] = s.Properties
 	}
-	if s.AdditionalProperties != nil {
+	if len(s.Required) > 0 {
+		m["required"] = s.Required
+	}
+	if len(s.Enum) > 0 {
+		m["enum"] = s.Enum
+	}
+	if len(s.OneOf) != 0 {
+		m["oneOf"] = s.OneOf
+	}
+	if s.Closed {
+		m["additionalProperties"] = false
+	} else if s.AdditionalProperties != nil {
 		if s.AdditionalProperties.isEmpty() {
 			m["additionalProperties"] = true // free-form object
 		} else {
@@ -200,6 +216,15 @@ func entitySchema(t reflect.Type) *oaSchema {
 			interval.Description = "Expected successful external backup interval in hours (0 disables, maximum 87600). Omitted or null preserves the policy on updates."
 		}
 	}
+	if t == reflect.TypeOf(domain.Automation{}) {
+		s.Properties.vals["scheduler_kind"].Description = "Scheduler kind: " + strings.Join(domain.SchedulerKinds, ", ") + "."
+		s.Properties.vals["script_path"].Description = "Documented path on the host."
+		s.Properties.vals["schedule"].Description = "Literal schedule as configured on the host."
+		interval := s.Properties.vals["expected_interval_minutes"]
+		zero, limit := 0, domain.MaxAutomationIntervalMinutes
+		interval.Minimum, interval.Maximum = &zero, &limit
+		interval.Description = "Expected reporting interval in minutes. Zero disables late-report checks."
+	}
 	s.Properties.set("custom_fields", &oaSchema{
 		Type:                 "object",
 		AdditionalProperties: &oaSchema{},
@@ -277,6 +302,7 @@ type oaPathItem struct {
 }
 
 type oaOperation struct {
+	Security    []map[string][]string `json:"security,omitempty"`
 	Tags        []string              `json:"tags,omitempty"`
 	Summary     string                `json:"summary"`
 	Parameters  []oaParameter         `json:"parameters,omitempty"`
@@ -432,6 +458,36 @@ func buildOpenAPIDoc(resources []mountable, version string) *openAPIDoc {
 		}},
 	}
 
+	doc.Components.Schemas["ControlPoll"] = controlSchema(reflect.TypeOf(automationcontrol.Poll{}))
+	doc.Components.Schemas["ControlReply"] = controlSchema(reflect.TypeOf(automationcontrol.Reply{}))
+	doc.Components.SecuritySchemes["controlGrant"] = oaSecurityScheme{Type: "http", Scheme: "bearer", Description: "Dedicated polling credential issued to one systemd automation"}
+	doc.Paths["/api/automation-control/poll"] = &oaPathItem{Post: &oaOperation{
+		Tags: []string{"Automations"}, Summary: "Report observed timer state and acknowledge an action; receive at most one pending request",
+		Security: []map[string][]string{{"controlGrant": {}}}, RequestBody: jsonBody("ControlPoll"),
+		Responses: map[string]oaResponse{"200": jsonResp("Empty object when idle, otherwise one bounded typed action", "ControlReply"),
+			"400": errorResp("Invalid control message"), "401": errorResp("Invalid or revoked control credential"), "404": errorResp("Host control is disabled"), "409": errorResp("Unrecognized or conflicting receipt"), "413": errorResp("Control message exceeds 16 KiB"), "415": errorResp("Expected application/json")},
+	}}
+	doc.Components.SecuritySchemes["scriptUpload"] = oaSecurityScheme{Type: "http", Scheme: "bearer", Description: "Write-only credential issued for one automation"}
+	doc.Paths["/api/automations/{id}/script"] = &oaPathItem{Put: &oaOperation{
+		Tags: []string{"Automations"}, Summary: "Replace the private script copy",
+		Security:    []map[string][]string{{"scriptUpload": {}}},
+		Parameters:  []oaParameter{idParam, {Name: "X-Captured-At", In: "header", Required: true, Schema: &oaSchema{Type: "string", Format: "date-time"}}},
+		RequestBody: &oaRequestBody{Required: true, Content: map[string]oaMediaType{"text/plain": {Schema: &oaSchema{Type: "string", Description: "UTF-8 script copy, up to 65536 bytes"}}}},
+		Responses: map[string]oaResponse{"204": {Description: "Copy accepted"}, "400": errorResp("Invalid timestamp or text"),
+			"401": errorResp("Invalid upload credential"), "409": errorResp("Older or conflicting capture"), "413": errorResp("Script exceeds 64 KiB"), "415": errorResp("Expected text/plain")},
+	}}
+	doc.Components.Schemas["AutomationRunReport"] = automationRunReportSchema()
+	doc.Paths["/api/automations/{id}/runs"] = &oaPathItem{
+		Get: &oaOperation{Tags: []string{"Automations"}, Summary: "List up to 200 runs, newest event first", Parameters: []oaParameter{idParam}, Responses: map[string]oaResponse{
+			"200": jsonArrayResp("Retained run reports", "AutomationRunReport"), "401": errorResp("Authentication required"), "403": errorResp("Inventory read access required"), "404": errorResp("Automation not found"),
+		}},
+		Post: &oaOperation{Tags: []string{"Automations"}, Summary: "Report a start or completion with an automation-report or read-write bearer token", Parameters: []oaParameter{idParam}, RequestBody: jsonBody("AutomationRunReport"), Responses: map[string]oaResponse{
+			"201": jsonResp("New run", "AutomationRunReport"), "200": jsonResp("Existing run completed or retry acknowledged", "AutomationRunReport"),
+			"400": errorResp("Invalid report"), "401": errorResp("Bearer token required"), "403": errorResp("Reporting scope and editor or administrator role required"), "404": errorResp("Automation not found"),
+			"409": errorResp("Conflicting run evidence or report outside retained history"), "413": errorResp("Report exceeds 16 KiB"),
+		}},
+	}
+
 	// Catalog settings are not entities with relationships or custom fields.
 	doc.Paths["/api/host-types"] = &oaPathItem{Get: &oaOperation{
 		Tags: []string{"General"}, Summary: "List available host type names and labels",
@@ -583,6 +639,8 @@ func buildAPIDocs(resources []mountable, version string) apiDocsData {
 			{"GET", "/api/relationships", "List a page of relationships (page, per_page)"},
 			{"GET", "/api/host-types", "List available host type names and labels"},
 			{"GET", "/metrics", "Prometheus metrics"},
+			{"POST", "/api/automation-control/poll", "Poll with a dedicated per-automation host control credential"},
+			{"PUT", "/api/automations/{id}/script", "Upload a bounded private copy with its write-only credential"},
 			{"GET", "/api/openapi.json", "This API's OpenAPI 3 document"},
 		},
 	})
@@ -604,7 +662,79 @@ func buildAPIDocs(resources []mountable, version string) apiDocsData {
 		{"POST", "/api/backups/{id}/runs", "Report an external run with a read-write bearer token; run_id is idempotent within retained history"},
 	}})
 	data.Schemas = append(data.Schemas, apiDocSchema{Name: "BackupRunReport", Fields: schemaFields(backupRunReportSchema())}, apiDocSchema{Name: "BackupRun", Fields: schemaFields(schemaForType(reflect.TypeOf(domain.BackupRun{})))})
+	data.Sections = append(data.Sections, apiDocSection{Name: "Automation runs", Endpoints: []apiDocEndpoint{
+		{"GET", "/api/automations/{id}/runs", "List the most recent 200 starts and completions"},
+		{"POST", "/api/automations/{id}/runs", "Submit a run report with an automation-report or read-write bearer token"},
+	}})
+	data.Schemas = append(data.Schemas, apiDocSchema{Name: "AutomationRunReport", Fields: schemaFields(automationRunReportSchema())})
+
 	return data
+}
+
+// Control messages distinguish an omitted field from null and reject extra fields.
+func controlSchema(t reflect.Type) *oaSchema {
+	if t.Kind() == reflect.Pointer {
+		return controlSchema(t.Elem())
+	}
+	if t == reflect.TypeOf(automationcontrol.Schedule{}) {
+		return controlScheduleSchema()
+	}
+	if t.Kind() != reflect.Struct {
+		return schemaForType(t)
+	}
+	s := &oaSchema{Type: "object", Closed: true, Properties: newProps()}
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		name, _ := jsonFieldName(f)
+		s.Properties.set(name, controlSchema(f.Type))
+		if !strings.Contains(f.Tag.Get("json"), ",omitempty") {
+			s.Required = append(s.Required, name)
+		}
+	}
+	switch t {
+	case reflect.TypeOf(automationcontrol.Poll{}):
+		s.Properties.vals["epoch"].Description = "Optional 32-digit lowercase hexadecimal epoch established by local offline clock recovery."
+	case reflect.TypeOf(automationcontrol.Request{}):
+		s.Properties.vals["id"].Description = "Opaque request ID, optionally prefixed by the recovery epoch and a dot."
+		s.Properties.vals["action"].Enum = []string{"pause", "resume", "run_now", "reschedule"}
+		s.Properties.vals["schedule"].Description = "Required for reschedule. Omit for other actions."
+	case reflect.TypeOf(automationcontrol.Receipt{}):
+		s.Properties.vals["code"].Enum = []string{"applied", "denied", "busy", "expired", "uncertain", "failed", automationcontrol.ScheduleTooSoon}
+	}
+	return s
+}
+
+func controlScheduleSchema() *oaSchema {
+	bounded := func(lo, hi int) *oaSchema { return &oaSchema{Type: "integer", Minimum: &lo, Maximum: &hi} }
+	s := &oaSchema{}
+	for _, kind := range []string{"interval", "daily", "weekly"} {
+		props := newProps()
+		props.set("kind", &oaSchema{Type: "string", Enum: []string{kind}})
+		if kind == "interval" {
+			props.set("minutes", bounded(1, 10080))
+		} else {
+			props.set("hour", bounded(0, 23))
+			props.set("minute", bounded(0, 59))
+			if kind == "weekly" {
+				props.set("weekdays", &oaSchema{Type: "array", Items: bounded(1, 7), Description: "One to seven distinct ISO weekdays, Monday = 1."})
+			}
+		}
+		s.OneOf = append(s.OneOf, &oaSchema{Type: "object", Closed: true, Properties: props, Required: props.keys})
+	}
+	return s
+}
+
+func automationRunReportSchema() *oaSchema {
+	s := schemaForType(reflect.TypeOf(automationRunReport{}))
+	s.Closed = true
+	s.Required = []string{"run_id", "status"}
+	s.Properties.vals["run_id"].Description = "External identifier (1–200 bytes), reused across a run's start, completion and retries."
+	s.Properties.vals["status"].Enum = []string{"running", "success", "failed"}
+	s.Properties.vals["started_at"].Format = "date-time"
+	s.Properties.vals["started_at"].Description = "Required for running. Optional for a terminal report. Must agree with an existing start."
+	s.Properties.vals["completed_at"].Format = "date-time"
+	s.Properties.vals["completed_at"].Description = "Required for success or failed. Omit for running. Timestamps allow up to five minutes of clock skew."
+	return s
 }
 
 func backupRunReportSchema() *oaSchema {

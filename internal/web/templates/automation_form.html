@@ -1,0 +1,37 @@
+{{define "content"}}
+<div class="page-header">
+  <div class="ph-titles">
+    <span class="ph-eyebrow">Infrastructure</span>
+    <h1>{{.Heading}}</h1>
+  </div>
+</div>
+{{if .Error}}<div class="error" role="alert" tabindex="-1">{{.Error}}</div>{{end}}
+<form class="stack" method="post" action="{{.Action}}">
+{{ csrfField }}
+<input type="hidden" name="return_to" value="{{.ReturnURL}}">
+  <label>Name<input name="name" value="{{.Item.Name}}" required></label>
+  <label>Description<textarea name="description">{{.Item.Description}}</textarea></label>
+  <label>Host
+    <select name="host_id">
+      <option value="">None</option>
+      {{$hostID := optionalID .Item.HostID}}{{$foundHost := false}}
+      {{range .Extras.Hosts}}{{if eq .ID $hostID}}{{$foundHost = true}}{{end}}<option value="{{.ID}}"{{if eq .ID $hostID}} selected{{end}}>{{.Name}}</option>{{end}}
+      {{if and .Item.HostID (not $foundHost)}}<option value="{{$hostID}}" selected>host:{{$hostID}} (unavailable)</option>{{end}}
+    </select>
+  </label>
+  <label>Scheduler<select name="scheduler_kind" required>{{range .Extras.Kinds}}<option value="{{.}}"{{if eq . $.Item.SchedulerKind}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Schedule<input name="schedule" value="{{.Item.Schedule}}" placeholder="e.g. */15 * * * *"></label>
+  <label><input type="checkbox" name="enabled"{{if .Item.Enabled}} checked{{end}}> Job enabled on its host</label>
+  <label>Script path on host<input name="script_path" value="{{.Item.ScriptPath}}"></label>
+  {{$interval := integerFormInput .Error "expected_interval_minutes" .Item.ExpectedIntervalMinutes}}
+  <label>Expected reporting interval (minutes)<input type="{{$interval.Type}}" inputmode="numeric" name="expected_interval_minutes" min="0" max="{{.Extras.MaxInterval}}" value="{{$interval.Value}}"></label>
+  <p class="form-help">Set to 0 to disable checks for late reports.</p>
+  <label><input type="checkbox" name="alerts_enabled"{{if .Item.AlertsEnabled}} checked{{end}}> Send alerts for failed or late runs</label>
+  <label>Notes<textarea name="notes">{{.Item.Notes}}</textarea></label>
+  {{template "customFieldsForm" .Extras.customFields}}
+  <div class="actions">
+    <button class="btn btn-primary" type="submit">{{.SubmitLabel}}</button>
+    <a class="btn" data-list-return href="{{.ReturnURL}}">Cancel</a>
+  </div>
+</form>
+{{end}}

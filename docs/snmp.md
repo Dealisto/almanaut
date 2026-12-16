@@ -74,11 +74,12 @@ The collector reads selected standard columns, not entire device MIB trees:
 - LLDP-MIB local port identifiers and remote chassis/port identifiers,
   descriptions, and advertised system name.
 
-A scan has a 30-second overall deadline, two-second request timeouts, one retry,
+Scheduled scans have a 30-second collection deadline. A scan or port import started in the browser has a 20-second budget, including time spent waiting for another scan of the same source. On timeout, the page returns HTTP 504 and the import can be retried.
+
+The collector uses two-second request timeouts, one retry,
 25 repetitions per bulk request, 512 interface/local-port/chassis rows per table,
 512 neighbor rows, and a combined 20,000-variable limit. A failed required
-interface read does not replace the previous successful snapshot. Optional
-unsupported tables produce warnings. Incomplete LLDP records cannot be used to
+interface read, including a device error halfway through a table, leaves the previous successful snapshot in place. A device error during an LLDP walk marks neighbor data incomplete. Optional unsupported tables produce warnings. Incomplete LLDP records cannot be used to
 confirm a cable. Some devices do not expose LLDP or ENTITY-MIB; their absence is
 not evidence that a device, interface, or neighbor disappeared.
 

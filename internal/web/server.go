@@ -59,11 +59,12 @@ type Config struct {
 	XenOrchestra xenOrchestraScanner
 	XOOpts       XenOrchestraOptions
 	// DiscoverySources replaces legacy engine configuration when non-nil.
-	SNMPSources      []SNMPSource
-	DiscoverySources []DiscoverySource
-	AuthEnabled      bool   // require login (main.go always sets this true; tests leave it false)
-	SecureCookies    bool   // force the Secure flag on cookies (TLS-terminating proxy)
-	Version          string // build version, surfaced at /version (defaults to "dev")
+	SNMPSources       []SNMPSource
+	DiscoverySources  []DiscoverySource
+	AutomationControl bool
+	AuthEnabled       bool   // require login (main.go always sets this true; tests leave it false)
+	SecureCookies     bool   // force the Secure flag on cookies (TLS-terminating proxy)
+	Version           string // build version, surfaced at /version (defaults to "dev")
 	// Webhooks receives entity-change events for outbound delivery. Nil defaults
 	// to a no-op dispatcher (webhooks disabled).
 	Webhooks webhook.Dispatcher
@@ -112,6 +113,7 @@ func New(cfg Config) http.Handler {
 	if nics == nil {
 		nics = store.NewNICRepo(cfg.DB)
 	}
+	automations := store.NewAutomationRepo(cfg.DB)
 	interfaces := store.NewInterfaceRepo(cfg.DB)
 	addresses := store.NewIPAddressRepo(cfg.DB)
 	ports := cfg.Ports
@@ -306,6 +308,9 @@ func New(cfg Config) http.Handler {
 		newItem:  domain.Port{OwnerType: "hardware"},
 		listTmpl: "ports.html", formTmpl: "port_form.html",
 	}
+	controlEnabled := cfg.AutomationControl && cfg.AuthEnabled
+	automationRS := automationResource(automations, hosts, controlEnabled)
+	hostRS.captureEffects = hostAutomationEffects(automations, automationRS)
 	portRS.captureEffects = portConnectionEffects(ports, portRS)
 	nicRS.captureEffects = nicPortEffects(ports, portRS)
 	resources := []mountable{
@@ -473,6 +478,7 @@ func New(cfg Config) http.Handler {
 			newItem:  domain.Backup{},
 			listTmpl: "backups.html", formTmpl: "backup_form.html",
 		},
+		automationRS,
 		resource[domain.Hardware]{
 			name: "hardware", sing: "hardware", title: "Hardware", heading: "Hardware",
 			search: []string{"e.name", "e.kind", "e.manufacturer", "e.model", "e.serial", "e.location", "e.status", "e.notes"},
@@ -888,7 +894,7 @@ func New(cfg Config) http.Handler {
 
 	repos := entityRepos{
 		hosts: hosts, services: services, networks: networks,
-		domains: domains, certificates: certificates, backups: backups,
+		domains: domains, certificates: certificates, backups: backups, automations: automations,
 		hardware: hardware, subscriptions: subscriptions, accounts: accounts,
 		vlans:        vlans,
 		reservations: reservations,
@@ -946,6 +952,11 @@ func New(cfg Config) http.Handler {
 		if cfg.AuthEnabled {
 			r.Group(func(r chi.Router) {
 				r.Use(requireAdmin)
+				controlPage := automationControlPage(db, deps, automationRS, cfg.AutomationControl)
+				r.Get("/automations/{id}/control", controlPage)
+				r.Post("/automations/{id}/control", controlPage)
+				r.Get("/automations/{id}/script", privateScript(db))
+				r.Post("/automations/{id}/script", privateScript(db))
 				r.Get("/users", listUsers(users))
 				r.Post("/users", createUser(users))
 				r.Post("/users/{id}/delete", deleteUser(users, db, authEvents))
@@ -987,7 +998,7 @@ func New(cfg Config) http.Handler {
 			if cfg.AuthEnabled {
 				r.Use(requireWrite)
 			}
-			r.Get("/", dashboard(repos, relationships, cat, changelog, cfg.StaleAfterDays))
+			r.Get("/", dashboard(repos, relationships, cat, changelog, cfg.StaleAfterDays, controlEnabled))
 			for _, rs := range resources {
 				rs.mount(r, deps)
 			}
@@ -1014,8 +1025,9 @@ func New(cfg Config) http.Handler {
 			r.Get("/topology", topologyPage(db, cat))
 			r.Get("/topology.svg", topologyDownload(db, cat))
 			r.Get("/history", history(cat, changelog))
-			r.Get("/checks", healthChecks(services, certificates, hardware, subscriptions, relationships))
+			r.Get("/checks", healthChecks(repos, relationships, cat, controlEnabled))
 			r.Get("/backups/{id}/runs", backupRunsPage(db))
+			r.Get("/automations/{id}/runs", automationRunsPage(db))
 			r.Get("/health-report", healthReport(repos, relationships, cat, changelog, cfg.StaleAfterDays))
 			r.Post("/health-report/acknowledge", acknowledgeStale(cat, changelog, db))
 			r.Get("/search", searchEntities(cat, db))
@@ -1066,14 +1078,15 @@ func New(cfg Config) http.Handler {
 		r.Use(limitBody)
 		if cfg.AuthEnabled {
 			r.Use(apiAuth(tokens, sessions, authEvents, tokenUses))
-			r.Use(rejectAgentScope)
+			r.Use(requireInventoryScope)
 			r.Use(requireWrite)
 		}
 		for _, rs := range resources {
 			rs.mountAPI(r, deps)
 		}
 		r.Get("/api/backups/{id}/runs", backupRunsJSON(db))
-		r.Post("/api/backups/{id}/runs", reportBackupRun(deps))
+		r.Post("/api/backups/{id}/runs", reportJobRun(deps, "backup"))
+		r.Get("/api/automations/{id}/runs", automationRunsJSON(db))
 		r.Get("/api/host-types", hostTypesJSON(hostTypes))
 		r.Get("/api/search", apiSearch(cat, db))
 		r.Get("/api/relationships", apiRelationships(db))
@@ -1082,6 +1095,16 @@ func New(cfg Config) http.Handler {
 		// session cookie (logged-in browser). Not under CSRF; no creds → 401.
 		r.Get("/metrics", metricsHandler(repos, relationships))
 	})
+
+	if cfg.AuthEnabled {
+		if cfg.AutomationControl {
+			r.Post("/api/automation-control/poll", automationControlPoll(db))
+		}
+		r.Method(http.MethodPut, "/api/automations/{id}/script", limitBodyBytes(maxAutomationScript, uploadPrivateScript(db)))
+	}
+	// A reporter can submit evidence without inventory access. Even deployments
+	// with public inventory require a bearer credential for automation reports.
+	r.With(limitBody, apiAuth(tokens, sessions, authEvents, tokenUses)).Post("/api/automations/{id}/runs", reportJobRun(deps, "automation"))
 
 	// The on-host agent's report endpoint is deliberately its own group: it
 	// needs apiAuth (to populate the token scope agentReport checks) but must
@@ -1151,6 +1174,7 @@ func impactView(rels *store.RelationshipRepo, cat entityCatalog) http.HandlerFun
 }
 
 type checksPageData struct {
+	AutomationGroups   []attentionGroup
 	Title              string
 	WithinDays         int
 	UnbackedServices   []domain.Service
@@ -1159,25 +1183,25 @@ type checksPageData struct {
 	RenewalsDue        []domain.Subscription
 }
 
-func healthChecks(services *store.ServiceRepo, certs *store.CertificateRepo, hardware *store.HardwareRepo, subscriptions *store.SubscriptionRepo, rels *store.RelationshipRepo) http.HandlerFunc {
+func healthChecks(repos entityRepos, rels *store.RelationshipRepo, cat entityCatalog, controlEnabled bool) http.HandlerFunc {
 	const withinDays = 30
 	return func(w http.ResponseWriter, req *http.Request) {
-		svcList, err := services.List()
+		svcList, err := repos.services.List()
 		if err != nil {
 			serverError(w, req, err)
 			return
 		}
-		certList, err := certs.List()
+		certList, err := repos.certificates.List()
 		if err != nil {
 			serverError(w, req, err)
 			return
 		}
-		hwList, err := hardware.List()
+		hwList, err := repos.hardware.List()
 		if err != nil {
 			serverError(w, req, err)
 			return
 		}
-		subList, err := subscriptions.List()
+		subList, err := repos.subscriptions.List()
 		if err != nil {
 			serverError(w, req, err)
 			return
@@ -1187,13 +1211,20 @@ func healthChecks(services *store.ServiceRepo, certs *store.CertificateRepo, har
 			serverError(w, req, err)
 			return
 		}
+		now := time.Now()
+		automationGroups, err := automationAttentionGroups(req.Context(), cat, controlEnabled, now)
+		if err != nil {
+			serverError(w, req, err)
+			return
+		}
 		render(w, req, "checks.html", checksPageData{
+			AutomationGroups:   automationGroups,
 			Title:              "Checks",
 			WithinDays:         withinDays,
 			UnbackedServices:   domain.ServicesWithoutBackup(svcList, relList),
-			ExpiringCerts:      domain.ExpiringSoon(certList, time.Now(), withinDays),
-			ExpiringWarranties: domain.WarrantyExpiring(hwList, time.Now(), withinDays),
-			RenewalsDue:        domain.RenewalsDue(subList, time.Now(), withinDays),
+			ExpiringCerts:      domain.ExpiringSoon(certList, now, withinDays),
+			ExpiringWarranties: domain.WarrantyExpiring(hwList, now, withinDays),
+			RenewalsDue:        domain.RenewalsDue(subList, now, withinDays),
 		})
 	}
 }

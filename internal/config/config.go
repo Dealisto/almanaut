@@ -17,10 +17,6 @@ type Config struct {
 	DiscoverySources     []DiscoverySource // engine sources loaded from a file or legacy environment settings
 	Addr                 string            // TCP listen address, e.g. ":8080"
 	DataDir              string            // directory holding the SQLite database and exports
-	BackupDir            string            // empty disables scheduled database snapshots
-	BackupInterval       time.Duration     // delay between scheduled snapshots
-	BackupTimeout        time.Duration     // maximum time for a snapshot and verification
-	BackupKeep           int               // verified managed snapshots retained
 	DockerSocket         string            // path to the Docker or Podman compatibility socket for discovery
 	NetworkScanEnabled   bool              // whether the opt-in subnet scan is exposed
 	ScanSubnet           string            // default subnet (CIDR) pre-filled in the scan form
@@ -35,11 +31,19 @@ type Config struct {
 	SecureCookies        bool              // force the Secure flag on cookies (set behind a TLS-terminating proxy)
 	ResetAdmin           bool              // ALMANAUT_RESET_ADMIN — reset the admin password at startup (lockout recovery)
 
-	NtfyURL           string        // ALMANAUT_NTFY_URL — ntfy topic URL; empty disables notifications
-	NtfyToken         string        // ALMANAUT_NTFY_TOKEN — optional bearer for a protected topic
-	DiscordWebhookURL string        // ALMANAUT_DISCORD_WEBHOOK_URL — Discord incoming-webhook URL; empty disables the channel
-	NotifyWithinDays  int           // ALMANAUT_NOTIFY_WITHIN_DAYS — "expiring soon" window
-	NotifyInterval    time.Duration // ALMANAUT_NOTIFY_INTERVAL — how often the scheduler checks
+	BackupDir              string        // empty disables scheduled database snapshots
+	BackupInterval         time.Duration // delay between scheduled snapshots
+	BackupTimeout          time.Duration // maximum time for a snapshot and verification
+	BackupRetentionTimeout time.Duration // maximum time for cleanup after publishing a snapshot
+	BackupKeep             int           // verified managed snapshots retained
+
+	NtfyURL                 string        // ALMANAUT_NTFY_URL — ntfy topic URL; empty disables notifications
+	NtfyToken               string        // ALMANAUT_NTFY_TOKEN — optional bearer for a protected topic
+	DiscordWebhookURL       string        // ALMANAUT_DISCORD_WEBHOOK_URL — Discord incoming-webhook URL; empty disables the channel
+	AutomationControl       bool          // ALMANAUT_AUTOMATION_CONTROL enables dedicated helper pairings
+	AutomationAlertInterval time.Duration // ALMANAUT_AUTOMATION_ALERT_INTERVAL — time between automation health checks
+	NotifyWithinDays        int           // ALMANAUT_NOTIFY_WITHIN_DAYS — "expiring soon" window
+	NotifyInterval          time.Duration // ALMANAUT_NOTIFY_INTERVAL — how often the scheduler checks
 
 	WebhooksEnabled    bool          // ALMANAUT_WEBHOOKS_ENABLED — master switch for outbound webhooks
 	WebhookTimeout     time.Duration // ALMANAUT_WEBHOOK_TIMEOUT — per-delivery HTTP timeout
@@ -126,6 +130,8 @@ func Load() (Config, error) {
 		NtfyURL:                       getenv("ALMANAUT_NTFY_URL", ""),
 		NtfyToken:                     ntfyToken,
 		DiscordWebhookURL:             discordWebhookURL,
+		AutomationControl:             getenvBool("ALMANAUT_AUTOMATION_CONTROL", false),
+		AutomationAlertInterval:       getenvDuration("ALMANAUT_AUTOMATION_ALERT_INTERVAL", time.Minute),
 		NotifyWithinDays:              getenvInt("ALMANAUT_NOTIFY_WITHIN_DAYS", 30),
 		NotifyInterval:                getenvDuration("ALMANAUT_NOTIFY_INTERVAL", 24*time.Hour),
 		WebhooksEnabled:               getenvBool("ALMANAUT_WEBHOOKS_ENABLED", false),

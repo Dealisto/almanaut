@@ -14,15 +14,16 @@ import (
 )
 
 type dataPageData struct {
-	Title       string
-	Error       string
-	Imported    bool
-	Types       []importType // CSV import type picker
-	CSVType     string       // repopulate the picker after a row-error re-render
-	CSVErrors   []string     // per-row import errors (import aborted)
-	CSVImported bool
-	CSVCreated  int
-	CSVUpdated  int
+	Title           string
+	Error           string
+	Imported        bool
+	Types           []importType // CSV import type picker
+	CSVType         string       // repopulate the picker after a row-error re-render
+	CSVErrors       []string     // per-row import errors (import aborted)
+	CSVImported     bool
+	CSVCreated      int
+	CSVUpdated      int
+	RecoveryRecords []store.InventoryOption
 }
 
 func showData(cat entityCatalog) http.HandlerFunc {
@@ -93,7 +94,15 @@ func importData(db *sql.DB, cat entityCatalog) http.HandlerFunc {
 		if err := store.ImportContext(req.Context(), db, snap); err != nil {
 			var validation *store.ImportValidationError
 			if errors.As(err, &validation) {
-				render(w, req, "data.html", dataPageData{Title: "Data", Types: cat.importTypes(), Error: validation.Error()})
+				data := dataPageData{Title: "Data", Types: cat.importTypes(), Error: validation.Error()}
+				if effectiveIsAdmin(req.Context()) && (errors.Is(err, store.ErrControlDetach) || errors.Is(err, store.ErrRetainedPause)) {
+					data.RecoveryRecords, err = store.AutomationRecoveryOptions(req.Context(), db)
+					if err != nil {
+						serverError(w, req, err)
+						return
+					}
+				}
+				render(w, req, "data.html", data)
 			} else {
 				serverError(w, req, err)
 			}

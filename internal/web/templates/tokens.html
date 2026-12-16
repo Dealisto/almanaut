@@ -36,6 +36,6 @@
     <label>Scope<select name="scope" aria-describedby="scope-help">{{range .Scopes}}<option value="{{.}}">{{.}}</option>{{end}}</select></label>
     {{template "tokenexpiry" .}}
     <div class="actions"><button class="btn btn-primary" type="submit">Create token</button></div>
-  </form></section><section class="help-card" id="scope-help"><h2>Choose a scope</h2><dl class="help-definitions"><dt>read-only</dt><dd>Read inventory data.</dd><dt>read-write</dt><dd>Read and change inventory within your account's permissions.</dd><dt>agent</dt><dd>Send host reports through the agent endpoint.</dd></dl><p>Last-used times are updated at most every five minutes. A newly used token appears immediately.</p></section></aside>
+  </form></section><section class="help-card" id="scope-help"><h2>Choose a scope</h2><dl class="help-definitions"><dt>read-only</dt><dd>Read inventory data.</dd><dt>read-write</dt><dd>Read and change inventory within your account's permissions.</dd><dt>agent</dt><dd>Send host reports through the agent endpoint.</dd><dt>automation-report</dt><dd>Submit run reports for automations.</dd></dl><p>Last-used times are updated at most every five minutes. A newly used token appears immediately.</p></section></aside>
 </div>
 {{end}}

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"time"
 
@@ -38,7 +39,7 @@ type Manifest struct {
 }
 
 // Manager creates verified local snapshots and retains a bounded history. It
-// does not own the database handle. Run can be registered with the job runner.
+// does not own the database handle.
 type Manager struct {
 	db            *sql.DB
 	source        string
@@ -47,6 +48,7 @@ type Manager struct {
 	version       string
 	gate          chan struct{}
 	syncDirectory func(string) error
+	hashFile      func(context.Context, string) (string, error)
 }
 
 // New configures a manager without creating directories or taking a snapshot.
@@ -97,29 +99,20 @@ func New(db *sql.DB, sourcePath, directory string, keep int, version string) (*M
 	if err != nil {
 		return nil, fmt.Errorf("resolve backup directory: %w", err)
 	}
-	return &Manager{db: db, source: source, directory: directory, keep: keep, version: version, gate: make(chan struct{}, 1), syncDirectory: store.SyncDirectory}, nil
+	return &Manager{
+		db: db, source: source, directory: directory, keep: keep, version: version,
+		gate: make(chan struct{}, 1), syncDirectory: store.SyncDirectory, hashFile: hashFile,
+	}, nil
 }
 
-// Run creates a private per-run directory, writes and verifies its database,
-// publishes a manifest, then prunes only older recognized snapshots of this
-// source. A failed backup never triggers retention. Incomplete run directories
-// left by a process crash have no manifest and are ignored by retention.
-func (m *Manager) Run(ctx context.Context) error {
-	select {
-	case m.gate <- struct{}{}:
-		defer func() { <-m.gate }()
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
+// create publishes the manifest only after the private snapshot passes verification.
+func (m *Manager) create(ctx context.Context) (Manifest, error) {
 	if err := os.MkdirAll(m.directory, 0o700); err != nil {
-		return fmt.Errorf("create backup directory: %w", err)
+		return Manifest{}, fmt.Errorf("create backup directory: %w", err)
 	}
 	dir, err := os.MkdirTemp(m.directory, "almanaut-backup-")
 	if err != nil {
-		return fmt.Errorf("create snapshot directory: %w", err)
+		return Manifest{}, fmt.Errorf("create snapshot directory: %w", err)
 	}
 	published := false
 	defer func() {
@@ -130,15 +123,15 @@ func (m *Manager) Run(ctx context.Context) error {
 	}()
 	path := filepath.Join(dir, databaseName)
 	if err := store.SnapshotDatabase(ctx, m.db, path); err != nil {
-		return err
+		return Manifest{}, err
 	}
 	info, err := Verify(ctx, path)
 	if err != nil {
-		return fmt.Errorf("verify scheduled snapshot: %w", err)
+		return Manifest{}, fmt.Errorf("verify scheduled snapshot: %w", err)
 	}
-	digest, err := hashFile(ctx, path)
+	digest, err := m.hashFile(ctx, path)
 	if err != nil {
-		return err
+		return Manifest{}, err
 	}
 	manifest := Manifest{
 		Format: manifestFormat, Directory: filepath.Base(dir), Source: m.source,
@@ -146,21 +139,18 @@ func (m *Manager) Run(ctx context.Context) error {
 		Verification: info,
 	}
 	if err := writeManifest(ctx, filepath.Join(dir, manifestName), manifest); err != nil {
-		return err
+		return Manifest{}, err
 	}
 	// Flush both the completed directory contents and its entry in the backup
 	// root before retention can remove an older good snapshot.
 	if err := m.syncDirectory(dir); err != nil {
-		return fmt.Errorf("sync completed backup directory: %w", err)
+		return Manifest{}, fmt.Errorf("sync completed backup directory: %w", err)
 	}
 	if err := m.syncDirectory(m.directory); err != nil {
-		return fmt.Errorf("sync backup root: %w", err)
+		return Manifest{}, fmt.Errorf("sync backup root: %w", err)
 	}
 	published = true
-	if err := m.prune(ctx, manifest.Directory); err != nil {
-		return fmt.Errorf("snapshot saved, but retention failed: %w", err)
-	}
-	return nil
+	return manifest, nil
 }
 
 // List returns recognized completed snapshots for this source, newest first.
@@ -226,7 +216,10 @@ func (m *Manager) List(ctx context.Context) ([]Manifest, error) {
 		var extra any
 		end := decoder.Decode(&extra)
 		f.Close()
-		if err != nil || end != io.EOF || manifest.Format != manifestFormat || manifest.Directory != entry.Name() || manifest.Source != m.source || manifest.CreatedAt.IsZero() || manifest.Verification.Bytes <= 0 {
+		if err != nil || end != io.EOF || manifest.Format != manifestFormat || manifest.Directory != entry.Name() || manifest.Source != m.source || manifest.CreatedAt.IsZero() {
+			continue
+		}
+		if manifest.Verification.Bytes <= 0 || manifest.Verification.Migrations < 1 || manifest.Verification.SchemaVersion == "" {
 			continue
 		}
 		digest, err := hex.DecodeString(manifest.SHA256)
@@ -254,23 +247,78 @@ func (m *Manager) List(ctx context.Context) ([]Manifest, error) {
 	return out, nil
 }
 
-func (m *Manager) prune(ctx context.Context, current string) error {
+// StartupDelay returns the time remaining until a verified snapshot is due.
+// A matching digest identifies the same bytes that passed Verify at publication.
+func (m *Manager) StartupDelay(ctx context.Context, interval time.Duration) (time.Duration, error) {
 	backups, err := m.List(ctx)
 	if err != nil {
+		return 0, err
+	}
+	for _, snapshot := range backups {
+		age := time.Since(snapshot.CreatedAt)
+		if age < 0 {
+			continue
+		}
+		if age >= interval {
+			break // The rest of the list is at least this old.
+		}
+		intact, err := m.checkChecksum(ctx, snapshot)
+		if err != nil {
+			return 0, err
+		}
+		if intact {
+			age = time.Since(snapshot.CreatedAt)
+			if age >= 0 {
+				return max(0, interval-age), nil
+			}
+		}
+	}
+	return 0, nil
+}
+
+func (m *Manager) checkChecksum(ctx context.Context, snapshot Manifest) (bool, error) {
+	digest, err := m.hashFile(ctx, filepath.Join(m.directory, snapshot.Directory, databaseName))
+	return digest == snapshot.SHA256, err
+}
+
+func (m *Manager) prune(ctx context.Context, current Manifest) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	backups, err := m.List(ctx)
+	if err != nil || len(backups) <= m.keep {
 		return err
 	}
 	source, err := os.Stat(m.source)
 	if err != nil {
 		return fmt.Errorf("identify source before retention: %w", err)
 	}
-	// Always retain the snapshot just completed, including after a clock jump.
-	retained := 1
-	for _, snapshot := range backups {
-		if snapshot.Directory == current {
+	// After a clock reversal, prefer history up to the new snapshot's time.
+	// Future-dated copies can still fill any remaining slots.
+	firstPast := sort.Search(len(backups), func(i int) bool {
+		return !backups[i].CreatedAt.After(current.CreatedAt)
+	})
+	retained := map[string]bool{current.Directory: true}
+	for _, snapshot := range slices.Concat(backups[firstPast:], backups[:firstPast]) {
+		if len(retained) == m.keep {
+			break
+		}
+		if retained[snapshot.Directory] {
 			continue
 		}
-		if retained < m.keep {
-			retained++
+		intact, err := m.checkChecksum(ctx, snapshot)
+		if err != nil {
+			return err
+		}
+		if intact {
+			retained[snapshot.Directory] = true
+		}
+	}
+	if len(retained) < m.keep {
+		return nil
+	}
+	for _, snapshot := range backups {
+		if retained[snapshot.Directory] {
 			continue
 		}
 		if err := ctx.Err(); err != nil {
@@ -284,6 +332,9 @@ func (m *Manager) prune(ctx context.Context, current string) error {
 		}
 		if os.SameFile(source, info) {
 			continue // Never delete the active source, even if it was restored here.
+		}
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		// Remove only recognized files, never recursively delete retained data.
 		if err := os.Remove(path); err != nil {

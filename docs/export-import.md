@@ -74,8 +74,13 @@ the inventory described above.
 
 ### Scheduled database backups
 
-Set `ALMANAUT_BACKUP_DIR` to enable the database-backup task. Configuration,
-interval, timeout, and retained snapshot count are documented in
+Set `ALMANAUT_BACKUP_DIR` to a directory used by **one Almanaut instance**.
+Each instance needs its own directory, even on a shared backup volume. The
+manifest identifies the source by its database path. Two containers can both
+use `/data/almanaut.db`, so sharing a backup directory could let one instance
+count or prune the other’s snapshots.
+
+The schedule, time limits and number of retained snapshots are documented in
 [Configuration](configuration.md). The existing scheduled-tasks page provides
 manual triggering and the current run status. The admin-only **Database backups**
 page (`/database-backups`) reads successful snapshots from disk, so their history
@@ -87,15 +92,40 @@ creation time, server version, schema version, size, and SHA-256 checksum. It is
 written only after snapshot verification succeeds. The manifest is local backup
 metadata, not an export of external configuration or secrets.
 
+At startup the scheduler checks the creation time and SHA-256 checksum of
+recent managed snapshots. If the newest intact snapshot is younger than
+`ALMANAUT_BACKUP_INTERVAL`, the next run is due one interval after that
+snapshot was created. For example, with a 24-hour interval and an 18-hour-old
+snapshot, restarting leaves six hours until the next backup. A missing or
+overdue backup runs immediately. Future timestamps, incomplete snapshots and
+checksum mismatches are skipped when choosing the deadline. **Run now** takes
+a snapshot immediately and starts a fresh interval when the run finishes.
+
 Retention runs only after a successful backup and only recognizes complete
 snapshot directories belonging to the same source path. Unrelated files,
 symlinks, incomplete directories, and directories containing extra files are
 left alone. A failed snapshot does not trigger retention; a retention error is
-reported after the new verified snapshot has been saved. A process crash can
-leave an incomplete directory without a valid manifest; inspect and remove it manually.
-The configured count applies to recognized snapshots, not every file in the
-backup directory. Store backups on a separate volume or copy them off-machine
-when protection against loss of the data disk is required.
+reported after the new verified snapshot has been saved. If the retention
+budget expires, check the job log or Scheduled tasks for the timeout. If
+verification regularly needs longer on this volume, increase
+`ALMANAUT_BACKUP_RETENTION_TIMEOUT`. Before deleting older snapshots, retention keeps the new snapshot and checks
+the checksums of the copies needed to satisfy `ALMANAUT_BACKUP_KEEP`. After a
+clock rollback it prefers snapshots dated at or before the new one. If too few
+intact copies exist, cleanup waits for a later successful backup.
+
+**Cleaning up an interrupted snapshot.** A crash before publication can leave an
+`almanaut-backup-<digits>` directory without `manifest.json`. It may be empty
+or contain an unfinished `database.sqlite`. Retention skips it on every run.
+Stop the instance before inspecting the directory so an in-progress backup
+cannot be mistaken for an abandoned one. Check the exact directory under
+that instance’s backup root. If you need to recover its contents, move it
+aside for inspection. To discard a confirmed abandoned run, remove its
+unfinished database file if present, then remove that specific empty directory
+with `rmdir`. Investigate unexpected files or a present manifest separately.
+Restart the instance after cleanup.
+
+Store backups on a separate volume or copy them off-machine when protection
+against loss of the data disk is required.
 
 ### Restore a database backup
 
@@ -121,7 +151,9 @@ or browser restore operation in this workflow.
 
 ## Export format compatibility
 
-Exports use **format version 4**, adding each host's `agent_protected_fields`,
+Exports use **format version 5** and include automation inventory. Versions 1 through 4 remain importable. Replacing inventory clears automation run evidence, private script copies, upload credentials and per-job alert receipts. The instance remembers previously seen notification destinations. Protected timer pairings and saved pause evidence require administrator recovery before replacement. Full database backups include this private data.
+
+Version 4 added each host's `agent_protected_fields`,
 structured `network_interfaces` and `ip_addresses`, and each backup's
 `expected_interval_hours` monitoring policy.
 Versions 1, 2 and 3 remain importable; files without a protection policy restore
@@ -137,8 +169,7 @@ associations must have a valid source key, unique source/external-ID pair and
 an existing host or service target. Invalid catalogs or associations reject
 the entire import before any inventory is replaced.
 
-Older Almanaut binaries reject version 4 exports rather than silently losing
-agent protection. **Keep a pre-upgrade database backup for rollback**; switching
+Earlier importers reject snapshots newer than the formats they support. **Keep a pre-upgrade database backup for rollback**; switching
 the binary back does not undo database migrations, and the new export cannot
 be restored by an older importer. Restore that backup together with the older
 binary when rolling back.

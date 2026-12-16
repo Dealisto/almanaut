@@ -28,7 +28,7 @@
         <details class="row-menu"><summary>Actions</summary>
         <a class="btn" href="{{listFormURL $.Controls.BasePath (printf "%s/%d/edit" $.Controls.BasePath .ID)}}">Edit</a>
         <form class="form-inline" method="post" action="/hardware/{{.ID}}/delete"
-              data-confirm="Delete this hardware?">
+              data-confirm="Delete this hardware item? Its interfaces and their assigned IP addresses will remain.">
           {{ csrfField }}
           <button class="btn btn-danger" type="submit">Delete</button>
         </form>

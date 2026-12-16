@@ -108,7 +108,7 @@
     return new DOMParser().parseFromString(await response.text(), "text/html");
   }
   const name = 'Browser "quoted" & <script>window.injected = true</script>';
-  const lists = ["hosts", "services", "networks", "domains", "certificates", "backups", "hardware",
+  const lists = ["hosts", "services", "networks", "domains", "certificates", "backups", "automations", "hardware",
     "subscriptions", "accounts", "sites", "locations", "racks", "contacts", "vlans", "reservations", "nics", "ports"];
   for (const list of lists) {
     const doc = await page(`/${list}`);
@@ -163,6 +163,20 @@
       firstURL.searchParams.get("sort") === "id" && firstURL.searchParams.get("dir") === "desc" &&
       firstURL.searchParams.get("per_page") === "1" && firstURL.searchParams.get("page") === "1");
   }
+  const failedJob = await page("/automations?per_page=1");
+  const lateJob = await page("/automations?per_page=1&page=2");
+  check("automation priority orders pages before the job name",
+    failedJob.querySelector("tbody .badge-warn")?.textContent === "Failed" &&
+    lateJob.querySelector("tbody .badge-pending")?.textContent === "Late");
+  const jobFilters = failedJob.querySelector("form.list-controls");
+  jobFilters.elements.q.value = "Archive";
+  jobFilters.elements.status.value = "late";
+  const filteredJobs = await page("/automations?" + new URLSearchParams(new FormData(jobFilters)));
+  const lastRun = filteredJobs.querySelector("tbody time");
+  check("automation status and search select the same job with its last run",
+    filteredJobs.querySelector('select[name="status"]').value === "late" &&
+    filteredJobs.querySelector("tbody a")?.textContent === "Archive check" &&
+    lastRun?.title.endsWith(" UTC") && lastRun.querySelector(".time-relative")?.textContent.includes("ago"));
   const filteredEmpty = await page("/hosts?q=missing-8dd019e4");
   check("empty inventory filters remain distinct from an out-of-range page", filteredEmpty.querySelector(".empty").textContent.includes("No matching records.") &&
     filteredEmpty.querySelector(".empty a").getAttribute("href") === "/hosts");

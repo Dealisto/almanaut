@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,13 +21,15 @@ const entityBase = ".1.3.6.1.2.1.47.1.1.1.1."
 const localBase = ".1.0.8802.1.1.2.1.3.7.1."
 const remoteBase = ".1.0.8802.1.1.2.1.4.1.1."
 
+const bulkPageSize = 25
+
 var errLimit = errors.New("SNMP observation exceeds its bounded collection limit")
 
 type transport interface {
 	Connect() error
 	Close() error
 	Get([]string) (*gosnmp.SnmpPacket, error)
-	BulkWalk(string, gosnmp.WalkFunc) error
+	GetBulk([]string, uint8, uint32) (*gosnmp.SnmpPacket, error)
 }
 
 type Collector struct {
@@ -44,7 +47,7 @@ func NewCollector(source Source) (*Collector, error) {
 }
 
 func client(s Source, ctx context.Context) *gosnmp.GoSNMP {
-	c := &gosnmp.GoSNMP{Target: s.Target, Port: s.Port, Transport: "udp", Context: ctx, Timeout: 2 * time.Second, Retries: 1, MaxOids: 10, MaxRepetitions: 25, Version: gosnmp.Version3, MsgFlags: gosnmp.AuthPriv, SecurityModel: gosnmp.UserSecurityModel, ContextName: s.ContextName}
+	c := &gosnmp.GoSNMP{Target: s.Target, Port: s.Port, Transport: "udp", Context: ctx, Timeout: 2 * time.Second, Retries: 1, MaxOids: 10, Version: gosnmp.Version3, MsgFlags: gosnmp.AuthPriv, SecurityModel: gosnmp.UserSecurityModel, ContextName: s.ContextName}
 	if s.Version == "2c" {
 		c.Version = gosnmp.Version2c
 		c.Community = s.Community
@@ -54,6 +57,72 @@ func client(s Source, ctx context.Context) *gosnmp.GoSNMP {
 		c.SecurityParameters = &gosnmp.UsmSecurityParameters{UserName: s.Username, AuthenticationProtocol: gosnmp.SHA256, AuthenticationPassphrase: s.AuthPassword, PrivacyProtocol: gosnmp.AES, PrivacyPassphrase: s.PrivacyPassword}
 	}
 	return c
+}
+
+// walkColumn inspects the status of every GETBULK page before accepting its
+// bindings. GoSNMP's BulkWalk otherwise treats device errors as successful ends.
+func walkColumn(ctx context.Context, conn transport, root string, visit func(string, any) error) error {
+	cursor := root
+	var previous []uint32
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		packet, err := conn.GetBulk([]string{cursor}, 0, bulkPageSize)
+		if err != nil {
+			return err
+		}
+		if packet == nil {
+			return errors.New("missing SNMP response")
+		}
+		switch packet.Error {
+		case gosnmp.NoSuchName:
+			return nil // Some devices use the legacy end-of-table status.
+		case gosnmp.NoError:
+		default:
+			return fmt.Errorf("SNMP GETBULK failed: %s", packet.Error)
+		}
+		if len(packet.Variables) == 0 {
+			return nil
+		}
+		for _, v := range packet.Variables {
+			switch v.Type {
+			case gosnmp.NoSuchObject, gosnmp.NoSuchInstance, gosnmp.EndOfMibView:
+				return nil
+			}
+			key, inColumn := strings.CutPrefix(v.Name, root+".")
+			if !inColumn {
+				return nil
+			}
+			index, err := tableIndex(key)
+			if err != nil {
+				return err
+			}
+			if slices.Compare(index, previous) <= 0 {
+				return errors.New("SNMP table index did not increase")
+			}
+			if err := visit(key, v.Value); err != nil {
+				return err
+			}
+			cursor, previous = v.Name, index
+		}
+	}
+}
+
+// Table indexes can contain several numerically ordered OID components.
+func tableIndex(key string) ([]uint32, error) {
+	if len(key) > 128 {
+		return nil, errLimit
+	}
+	var index []uint32
+	for arc := range strings.SplitSeq(key, ".") {
+		n, err := strconv.ParseUint(arc, 10, 32)
+		if err != nil {
+			return nil, errors.New("invalid SNMP table index")
+		}
+		index = append(index, uint32(n))
+	}
+	return index, nil
 }
 
 // Scan uses only GET and GETBULK. Unsupported optional MIBs produce warnings;
@@ -94,22 +163,9 @@ func (c *Collector) Scan(parent context.Context) (Observation, error) {
 		rows := map[string]map[int]any{}
 		for _, column := range columns {
 			root := base + strconv.Itoa(column)
-			err := conn.BulkWalk(root, func(v gosnmp.SnmpPDU) error {
-				if err := ctx.Err(); err != nil {
-					return err
-				}
+			err := walkColumn(ctx, conn, root, func(key string, value any) error {
 				used++
 				if used > 20000 {
-					return errLimit
-				}
-				if v.Type == gosnmp.NoSuchObject || v.Type == gosnmp.NoSuchInstance || v.Type == gosnmp.EndOfMibView {
-					return nil
-				}
-				if !strings.HasPrefix(v.Name, root+".") {
-					return fmt.Errorf("unexpected MIB response")
-				}
-				key := strings.TrimPrefix(v.Name, root+".")
-				if len(key) > 128 {
 					return errLimit
 				}
 				if rows[key] == nil {
@@ -118,13 +174,13 @@ func (c *Collector) Scan(parent context.Context) (Observation, error) {
 					}
 					rows[key] = map[int]any{}
 				}
-				if b, ok := v.Value.([]byte); ok && len(b) > 1024 {
+				if b, ok := value.([]byte); ok && len(b) > 1024 {
 					return errLimit
 				}
-				if s, ok := v.Value.(string); ok && len(s) > 1024 {
+				if s, ok := value.(string); ok && len(s) > 1024 {
 					return errLimit
 				}
-				rows[key][column] = v.Value
+				rows[key][column] = value
 				return nil
 			})
 			if err != nil {
@@ -139,8 +195,7 @@ func (c *Collector) Scan(parent context.Context) (Observation, error) {
 	}
 	extended, err := walk(ifXBase, []int{1, 15, 18}, MaxInterfaces)
 	if err != nil {
-		extended = nil
-		out.Warnings = append(out.Warnings, "Extended interface details unavailable.")
+		return Observation{}, scanError(ctx, "read extended interface table")
 	}
 	for key, row := range interfaces {
 		index, e := strconv.Atoi(key)

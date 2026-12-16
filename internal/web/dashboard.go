@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"sort"
@@ -70,9 +71,8 @@ type dashboardData struct {
 	Empty           bool
 }
 
-// dashboard renders the landing page: per-entity counts and attention groups
-// (expiring certs, services without backup, hosts down).
-func dashboard(repos entityRepos, rels *store.RelationshipRepo, cat entityCatalog, changelog *store.ChangelogRepo, staleDays int) http.HandlerFunc {
+// dashboard renders the landing page with per-entity counts and attention groups.
+func dashboard(repos entityRepos, rels *store.RelationshipRepo, cat entityCatalog, changelog *store.ChangelogRepo, staleDays int, controlEnabled bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		fail := func(err error) { serverError(w, req, err) }
 
@@ -119,6 +119,11 @@ func dashboard(repos entityRepos, rels *store.RelationshipRepo, cat entityCatalo
 			return
 		}
 		backupCount, err := repos.backups.Count()
+		if err != nil {
+			fail(err)
+			return
+		}
+		automationCount, err := repos.automations.Count()
 		if err != nil {
 			fail(err)
 			return
@@ -176,6 +181,7 @@ func dashboard(repos entityRepos, rels *store.RelationshipRepo, cat entityCatalo
 			{"Domains", domainCount, "/domains"},
 			{"Certificates", len(certs), "/certificates"},
 			{"Backups", backupCount, "/backups"},
+			{"Automations", automationCount, "/automations"},
 			{"Hardware", len(hardware), "/hardware"},
 			{"Subscriptions", len(subscriptions), "/subscriptions"},
 			{"Accounts", accountCount, "/accounts"},
@@ -258,6 +264,12 @@ func dashboard(repos entityRepos, rels *store.RelationshipRepo, cat entityCatalo
 			{Title: "Hardware warranty expiring", MoreURL: "/checks", Severity: "warn", Items: hwItems},
 			{Title: "Subscriptions renewing soon", MoreURL: "/checks", Severity: "warn", Items: subItems},
 		}
+		automationGroups, err := automationAttentionGroups(req.Context(), cat, controlEnabled, time.Now())
+		if err != nil {
+			fail(err)
+			return
+		}
+		groups = append(groups, automationGroups...)
 		attentionCategories := 0
 		for _, group := range groups {
 			if len(group.Items) > 0 {
@@ -332,6 +344,36 @@ func dashboard(repos entityRepos, rels *store.RelationshipRepo, cat entityCatalo
 			Empty:           empty,
 		})
 	}
+}
+
+func automationAttentionGroups(ctx context.Context, cat entityCatalog, controlEnabled bool, now time.Time) ([]attentionGroup, error) {
+	issues, err := store.AutomationsNeedingAttention(ctx, cat.db, controlEnabled, now)
+	if err != nil {
+		return nil, err
+	}
+	const checksURL = "/checks#automation-health"
+	failed := attentionGroup{Title: "Failed automations", MoreURL: checksURL, Severity: "crit"}
+	late := attentionGroup{Title: "Late automations", MoreURL: checksURL, Severity: "warn"}
+	silent := attentionGroup{Title: "Silent automation helpers", MoreURL: checksURL, Severity: "warn"}
+	for _, issue := range issues {
+		item := attentionItem{Label: issue.Name, URL: cat.path("automation", issue.ID)}
+		switch issue.State {
+		case "failed":
+			failed.Items = append(failed.Items, item)
+		case "late":
+			late.Items = append(late.Items, item)
+		case "silent":
+			item.Label += " · Paused, not confirmed since " + controlTime(issue.ObservedAt)
+			silent.Items = append(silent.Items, item)
+		}
+	}
+	var groups []attentionGroup
+	for _, group := range []attentionGroup{failed, late, silent} {
+		if len(group.Items) > 0 {
+			groups = append(groups, group)
+		}
+	}
+	return groups, nil
 }
 
 // groupServices arranges services into the home launcher: grouped by category

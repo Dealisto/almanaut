@@ -2,7 +2,7 @@
 
 # The inventory model
 
-Seventeen entity types, all sharing the same machinery — search, tags,
+Inventory entities share search, tags,
 relationships, change history, journal, custom fields, attachments, the
 [JSON API](api.md), and [CSV import](export-import.md#additive-csv-import).
 Every list page can also be [filtered, sorted, saved as a view, and edited in
@@ -16,6 +16,7 @@ bulk](lists-and-views.md), and the inventory as a whole is audited on the
 | **Networks** | Subnets, with built-in IPAM (usage, capacity, next-free IP) |
 | **Domains** | DNS names / FQDNs |
 | **Certificates** | TLS certs with expiry tracking |
+| **[Automations](automations.md)** | Scheduled jobs, their hosts, documented schedules and run evidence |
 | **Backups** | What's backed up, from where |
 | **Hardware** | Devices with warranty tracking |
 | **Subscriptions** | Recurring services with renewal dates |
@@ -277,7 +278,13 @@ interfaces independently from physical NIC cards and cable ports. Each interface
 belongs to a host or hardware item; its optional physical port must belong to the
 same owner. The VLAN, MAC, MTU and administrative enabled flag are documented
 inventory, not live reachability measurements. Interface names are unique within
-an owner. Unassign addresses before deleting their interface.
+an owner.
+
+Deleting a host or hardware item keeps its interfaces and the IP addresses
+assigned to them. The addresses still occupy their allocations in IPAM.
+Use **Network → Interfaces** to assign an interface to another owner. To retire
+the interface, first unassign or delete its addresses in **Network → IP addresses**,
+then delete the interface.
 
 Network → IP addresses stores IPv4/IPv6 allocations with optional interface
 assignment, DNS name and active/reserved/deprecated status. Bare IPs become /32

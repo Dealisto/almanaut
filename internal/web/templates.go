@@ -3,8 +3,10 @@ package web
 import (
 	"bytes"
 	"embed"
+	"github.com/Dealisto/almanaut/internal/domain"
 	"html/template"
 	"net/http"
+	"time"
 )
 
 //go:embed templates/*.html static/app.css static/app.js
@@ -15,15 +17,25 @@ var templatesFS embed.FS
 // templates referencing {{ csrfField }} parse; render rebinds it per request.
 var pages = func() map[string]*template.Template {
 	m := map[string]*template.Template{}
-	for _, page := range []string{"interfaces.html", "interface_form.html", "ip_addresses.html", "ip_address_form.html", "hosts.html", "host_form.html", "services.html", "service_form.html", "networks.html", "network_form.html", "vlans.html", "vlan_form.html", "domains.html", "domain_form.html", "certificates.html", "certificate_form.html", "backups.html", "backup_runs.html", "backup_form.html", "hardware.html", "hardware_form.html", "subscriptions.html", "subscription_form.html", "accounts.html", "account_form.html", "sites.html", "site_form.html", "locations.html", "location_form.html", "racks.html", "rack_form.html", "contacts.html", "contact_form.html", "relationships.html", "topology.html", "impact.html", "checks.html", "health_report.html", "health_rule_settings.html", "saved_views.html", "detail.html", "tags_overview.html", "search.html", "data.html", "csv_preview.html", "dashboard.html", "discovery.html", "discovery_source.html", "discovery_rebind.html", "discovery_changes.html", "discovery_deviations.html", "snmp_sources.html", "snmp_source.html", "snmp_link.html", "discovery_import.html", "discovery_network.html", "history.html", "users.html", "password.html", "tokens.html", "account_2fa.html", "2fa_recovery.html", "reservations.html", "reservation_form.html", "nics.html", "nic_form.html", "ports.html", "port_form.html", "custom_fields.html", "host_types.html", "webhooks.html", "webhook_edit.html", "kuma.html", "tasks.html", "database_backups.html", "discovery_runs.html", "audit.html", "apidocs.html"} {
+	for _, page := range []string{"automations.html", "automation_form.html", "interfaces.html", "interface_form.html", "ip_addresses.html", "ip_address_form.html", "hosts.html", "host_form.html", "services.html", "service_form.html", "networks.html", "network_form.html", "vlans.html", "vlan_form.html", "domains.html", "domain_form.html", "certificates.html", "certificate_form.html", "backups.html", "backup_runs.html", "automation_runs.html", "backup_form.html", "hardware.html", "hardware_form.html", "subscriptions.html", "subscription_form.html", "accounts.html", "account_form.html", "sites.html", "site_form.html", "locations.html", "location_form.html", "racks.html", "rack_form.html", "contacts.html", "contact_form.html", "relationships.html", "topology.html", "impact.html", "checks.html", "health_report.html", "health_rule_settings.html", "saved_views.html", "detail.html", "tags_overview.html", "search.html", "data.html", "csv_preview.html", "dashboard.html", "discovery.html", "discovery_source.html", "discovery_rebind.html", "discovery_changes.html", "discovery_deviations.html", "snmp_sources.html", "snmp_source.html", "snmp_link.html", "discovery_import.html", "discovery_network.html", "history.html", "users.html", "password.html", "tokens.html", "account_2fa.html", "2fa_recovery.html", "reservations.html", "reservation_form.html", "nics.html", "nic_form.html", "ports.html", "port_form.html", "custom_fields.html", "host_types.html", "webhooks.html", "webhook_edit.html", "kuma.html", "tasks.html", "automation_script.html", "automation_control.html", "database_backups.html", "discovery_runs.html", "audit.html", "apidocs.html"} {
 		m[page] = template.Must(
 			template.New("layout.html").
 				Funcs(template.FuncMap{
-					"icon":          uiIcon,
-					"initials":      initials,
-					"displayTime":   displayTime,
-					"dateInputType": dateInputType,
-					"integerFormInput": func(errorText, name string, value int) integerInput {
+					"icon":            uiIcon,
+					"initials":        initials,
+					"displayTime":     displayTime,
+					"controlTime":     controlTime,
+					"automationTime":  automationTime,
+					"stalePause":      func(at int64) bool { return at < time.Now().Add(-domain.AutomationObservationFreshness).Unix() },
+					"automationBadge": func(state string) automationBadge { return automationBadges[state] },
+					"dateInputType":   dateInputType,
+					"optionalID": func(id *int64) int64 {
+						if id == nil {
+							return 0
+						}
+						return *id
+					},
+					"integerFormInput": func(errorText, name string, value any) integerInput {
 						return integerInputValue(nil, errorText, name, value)
 					},
 					"currentPath":   func() string { return "/" },
@@ -39,7 +51,7 @@ var pages = func() map[string]*template.Template {
 					"kumaEnabled":   func() bool { return false },
 					"savedViews":    func() []savedViewGroup { return nil },
 				}).
-				ParseFS(templatesFS, "templates/layout.html", "templates/settings_nav.html", "templates/custom_fields_form.html", "templates/webhook_form_fields.html", "templates/list_controls.html", "templates/bulk_actions.html", "templates/"+page),
+				ParseFS(templatesFS, "templates/layout.html", "templates/automation_components.html", "templates/settings_nav.html", "templates/custom_fields_form.html", "templates/webhook_form_fields.html", "templates/list_controls.html", "templates/bulk_actions.html", "templates/"+page),
 		)
 	}
 	// login.html is standalone (no app shell): it defines its own "layout".
@@ -89,7 +101,7 @@ func renderStatus(w http.ResponseWriter, r *http.Request, page string, data any,
 	}
 	token := csrfTokenFrom(r.Context())
 	clone.Funcs(template.FuncMap{
-		"integerFormInput": func(errorText, name string, value int) integerInput {
+		"integerFormInput": func(errorText, name string, value any) integerInput {
 			return integerInputValue(r, errorText, name, value)
 		},
 		"currentPath":   func() string { return r.URL.RequestURI() },

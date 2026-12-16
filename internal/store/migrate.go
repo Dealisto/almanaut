@@ -6,6 +6,7 @@ import (
 	"embed"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 )
@@ -59,40 +60,67 @@ func Migrate(db *sql.DB, dbPath string) error {
 		}
 	}
 
-	for _, f := range pending {
-		sqlBytes, err := migrationsFS.ReadFile("migrations/" + f)
-		if err != nil {
-			return fmt.Errorf("read migration %s: %w", f, err)
+	const scriptSchema = "0057_automation_scripts.sql"
+	const cleanupSchema = "0059_automation_script_cleanup.sql"
+	for len(pending) > 0 {
+		batch := pending[:1]
+		if pending[0] == scriptSchema {
+			// Install script storage and its retirement triggers atomically.
+			// Concurrent starts and interrupted upgrades must agree on
+			// whether a previous installation could have stored a copy.
+			if i := slices.Index(pending, cleanupSchema); i >= 0 {
+				batch = pending[:i+1]
+			}
 		}
-		if err := applyMigration(db, f, string(sqlBytes)); err != nil {
+		if err := WithTx(db, func(tx *sql.Tx) error {
+			var installedScripts bool
+			for _, f := range batch {
+				body, err := migrationsFS.ReadFile("migrations/" + f)
+				if err != nil {
+					return fmt.Errorf("read migration %s: %w", f, err)
+				}
+				statements := string(body)
+				if f == cleanupSchema && !installedScripts {
+					// Even an empty legacy script table may have retired bytes.
+					statements += "\nUPDATE automation_script_cleanup SET generation=1, rebuild=1 WHERE id=1;"
+				}
+				installed, err := applyMigrationTx(tx, f, statements)
+				if err != nil {
+					return err
+				}
+				if f == scriptSchema {
+					installedScripts = installed
+				}
+			}
+			return nil
+		}); err != nil {
 			return err
 		}
+		pending = pending[len(batch):]
 	}
 	return nil
 }
 
-// applyMigration rechecks the version after taking the write lock: another
-// process may have applied it since Migrate built its list of pending files.
-func applyMigration(db *sql.DB, version, statements string) error {
-	return WithTx(db, func(tx *sql.Tx) error {
-		var applied bool
-		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = ?)`, version).Scan(&applied); err != nil {
-			return fmt.Errorf("check migration %s: %w", version, err)
-		}
-		if applied {
-			return nil
-		}
-		if _, err := tx.Exec(statements); err != nil {
-			return fmt.Errorf("apply %s: %w", version, err)
-		}
-		if _, err := tx.Exec(
-			`INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`,
-			version, time.Now().UTC().Format(time.RFC3339),
-		); err != nil {
-			return fmt.Errorf("record %s: %w", version, err)
-		}
-		return nil
-	})
+// Recheck after taking the write lock. Another process may have applied the
+// version since Migrate planned this batch.
+func applyMigrationTx(tx *sql.Tx, version, statements string) (bool, error) {
+	var applied bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = ?)`, version).Scan(&applied); err != nil {
+		return false, fmt.Errorf("check migration %s: %w", version, err)
+	}
+	if applied {
+		return false, nil
+	}
+	if _, err := tx.Exec(statements); err != nil {
+		return false, fmt.Errorf("apply %s: %w", version, err)
+	}
+	if _, err := tx.Exec(
+		`INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`,
+		version, time.Now().UTC().Format(time.RFC3339),
+	); err != nil {
+		return false, fmt.Errorf("record %s: %w", version, err)
+	}
+	return true, nil
 }
 
 func appliedVersions(db *sql.DB) (map[string]bool, error) {

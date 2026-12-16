@@ -87,7 +87,7 @@ rejected. Existing hosts start with no protected fields. JSON updates that
 omit this field or set it to `null` preserve the current policy; an explicit
 `[]` clears it. CSV accepts a quoted comma-separated cell, such as `"ips,os"`:
 omitting the column preserves protection, while a present empty cell clears it.
-YAML inventory exports preserve protection in format version 4. Older exports
+YAML inventory exports preserve protection in format version 5, as introduced in format 4. Older exports
 without this field restore hosts with no protection.
 
 OS names follow the [os-release format](https://www.freedesktop.org/software/systemd/man/latest/os-release.html),

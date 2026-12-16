@@ -1,0 +1,40 @@
+#!/bin/sh
+# Linux. Give each automation its own private, pre-created report directory.
+# Keep the payload's working directory, environment, umask and standard streams.
+queue_report() (
+    umask 077
+    cd "${ALMANAUT_REPORT_DIR:?}" || exit 1
+    tmp=$(mktemp .report.XXXXXXXX) || exit 1
+    trap 'rm -f "$tmp"' EXIT
+    if [ "$1" = running ]; then
+        printf '{"run_id":"%s","status":"running","started_at":"%s"}\n' \
+            "$2" "$3" > "$tmp" && mv -f "$tmp" running.pending
+    else
+        completed=$(date -u +%Y-%m-%dT%H:%M:%SZ) || exit 1
+        printf '{"run_id":"%s","status":"%s","started_at":"%s","completed_at":"%s"}\n' \
+            "$2" "$1" "$3" "$completed" > "$tmp" && mv -f "$tmp" terminal.pending
+    fi
+)
+
+# Positional parameters cannot overwrite an exported job variable. Named
+# scratch variables live only inside command substitutions or the report writer.
+if [ -n "${ALMANAUT_REPORT_DIR:-}" ]; then
+    set -- "$(IFS= read -r run_id 2>/dev/null < /proc/sys/kernel/random/uuid && printf %s "$run_id")" \
+        "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$@"
+else
+    set -- '' '' "$@"
+fi
+if [ -n "$1" ] && [ -n "$2" ]; then
+    queue_report running "$1" "$2" 2>/dev/null || :
+fi
+
+(shift 2; "$@")
+set -- "$?" "$1" "$2"
+if [ -n "$2" ] && [ -n "$3" ]; then
+    if [ "$1" -eq 0 ]; then
+        queue_report success "$2" "$3" 2>/dev/null || :
+    else
+        queue_report failed "$2" "$3" 2>/dev/null || :
+    fi
+fi
+exit "$1"

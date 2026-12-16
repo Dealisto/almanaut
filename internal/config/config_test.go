@@ -50,6 +50,15 @@ func TestLoadFromEnv(t *testing.T) {
 	}
 }
 
+func TestAutomationControlOptIn(t *testing.T) {
+	for value, want := range map[string]bool{"": false, "false": false, "invalid": false, "true": true} {
+		t.Setenv("ALMANAUT_AUTOMATION_CONTROL", value)
+		if got := mustLoad(t).AutomationControl; got != want {
+			t.Fatalf("automation control %q: %v", value, got)
+		}
+	}
+}
+
 func TestLoadNetworkScanDefaults(t *testing.T) {
 	t.Setenv("ALMANAUT_ENABLE_NETWORK_SCAN", "")
 	t.Setenv("ALMANAUT_SCAN_SUBNET", "")
@@ -345,5 +354,14 @@ func TestLoadDiscoveryIntervalOverrides(t *testing.T) {
 	cfg, _ := Load()
 	if cfg.DiscoveryDockerInterval != time.Hour || cfg.DiscoveryNetworkInterval != 6*time.Hour || cfg.DiscoveryProxmoxInterval != 30*time.Minute {
 		t.Fatalf("overrides not applied: %+v", cfg)
+	}
+}
+
+func TestAutomationAlertInterval(t *testing.T) {
+	for value, want := range map[string]time.Duration{"": time.Minute, "0s": time.Minute, "15s": 15 * time.Second} {
+		t.Setenv("ALMANAUT_AUTOMATION_ALERT_INTERVAL", value)
+		if got := mustLoad(t).AutomationAlertInterval; got != want {
+			t.Errorf("interval for %q = %v, want %v", value, got, want)
+		}
 	}
 }

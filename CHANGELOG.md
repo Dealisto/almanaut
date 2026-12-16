@@ -10,35 +10,54 @@ details are listed there.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-15
+
 ### Added
-- Add a centralized discovery deviations page using persisted successful source
-  observations, source failures, filters and fresh confirmation before updates.
-- Add transactional CSV preview with patch/replace modes, expiring per-user
-  confirmation tokens and rejection when reviewed inventory has changed.
-- Add structured logical interfaces and IPv4/IPv6 allocations, integrated with
-  inventory CRUD, IPAM, owner links, history, search and inventory exports.
-- Add opt-in read-only SNMPv3/SNMPv2c and LLDP collection, persistent observations,
-  reviewed physical-port imports and explicit confirmed cable connections.
-- Track external backup job outcomes through an authenticated idempotent report
-  API, bounded run history and expected-success interval monitoring.
-- Add administrator-controlled health rules and thresholds, shared by inventory
-  health reports and dashboard counts, with atomic configuration auditing.
-- Protect selected host fields (`ips`, `os`, `cpu`, `ram`, `disk`) from inventory
-  agent updates while retaining the observed values on the host page. Existing
-  hosts remain unprotected until explicitly configured. API and CSV updates
-  that omit the policy preserve it; explicit empty values clear it.
-- Add live database backup and read-only verification commands, optional
-  scheduled snapshots with retention, and an admin-only snapshot list that
-  survives restarts. Backups include the complete SQLite database; external
-  configuration and secret files remain separately managed.
-- Add a bounded physical topology view with device, rack and site scopes,
-  directly connected peers, accessible connection tables and SVG export.
+
+- Track scheduled automations, record run outcomes through a dedicated reporting
+  credential, and see failed or late jobs on the dashboard and Checks page.
+  Notification destinations receive failure summaries across reporting gaps.
+  Administrators can opt individual jobs into private, read-only script copies.
+- Optionally pair a systemd timer with a host helper. Administrators can request
+  a run, pause, resume or schedule change within the host's allowlist and compare
+  observed settings with the documented schedule. Control is off by default.
+  Request history, stale pause evidence and offline recovery are available.
+- Record logical interfaces and IPv4/IPv6 allocations in inventory and IPAM.
+  Deleting a host or hardware record keeps its interfaces and assigned IP
+  addresses. Explore physical topology by device, rack or site and export it as SVG.
+- Collect read-only SNMPv2c or SNMPv3 observations, review LLDP neighbors,
+  import physical ports and explicitly confirm cable connections. An interface
+  table error preserves the last successful observation. An LLDP read error
+  marks neighbor data incomplete. Browser scan and import deadlines include
+  time spent waiting for the same device.
+- Review discovery deviations across configured sources. Fresh confirmation
+  protects inventory updates, and failed observations remain visible.
+- Protect selected host fields (`ips`, `os`, `cpu`, `ram`, `disk`) against
+  inventory-agent updates while retaining the reported values for inspection.
+  Existing hosts start with no protected fields.
+- Record external backup job outcomes with an authenticated, idempotent report
+  API and monitor the expected interval between successful runs.
+- Create and verify live SQLite backups, schedule snapshots with retention and
+  inspect the stored snapshots as an administrator. After a restart, a recent
+  intact snapshot keeps its next scheduled deadline. Incomplete, corrupt or
+  future-dated snapshots cannot postpone a backup. Retention has its own
+  timeout for checking older copies after publication. Manual backups remain
+  available. External configuration and secret files must be backed up separately.
+- Configure inventory health rules and thresholds as an administrator. The
+  dashboard and Health report use those settings. Changes are audited.
 
 ### Changed
-- Export inventory format version 4 to preserve host agent-protection policies,
-  structured interfaces/IP addresses and backup interval policies;
-  imports still accept versions 1 through 3. Older binaries reject the new
-  format, so retain a pre-upgrade database backup for rollback.
+
+- Inventory YAML exports use format 5, including automations, host protection
+  policies, logical interfaces, IP addresses and backup monitoring intervals.
+  Formats 1 through 4 remain importable. Keep a pre-upgrade database backup
+  with the matching binary for rollback.
+- The Data page CSV form now defaults to **Patch** and shows a preview before
+  applying changes. It rejects files over 500 data rows or 8 MiB. **Replace**
+  remains available. `POST /import-csv` keeps its immediate, confirmed
+  full-row replacement behavior for existing integrations. Creating an interface
+  without an `enabled` column enables it by default. Patching an existing
+  interface preserves its state when the column is absent.
 
 ## [1.2.1] - 2026-12-15
 
@@ -641,7 +660,8 @@ capabilities that make up v1.0.
 - Versioned releases: pushing a `v*` tag publishes prebuilt binaries with
   checksums (goreleaser) and container tags `:X.Y.Z`, `:X.Y`, and `:latest`.
 
-[Unreleased]: https://github.com/Dealisto/almanaut/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/Dealisto/almanaut/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Dealisto/almanaut/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/Dealisto/almanaut/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Dealisto/almanaut/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Dealisto/almanaut/compare/v1.1.0...v1.1.1

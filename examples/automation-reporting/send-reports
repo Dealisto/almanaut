@@ -1,0 +1,28 @@
+#!/bin/sh
+# Run separately from the payload. Arguments are the endpoint and an absolute
+# path to a private file containing one Authorization header.
+set -eu
+endpoint=${1:?missing run endpoint}
+header_file=${2:?missing header file}
+cd "${ALMANAUT_REPORT_DIR:?}"
+exec 9>.sender.lock
+flock -n 9 || exit 0
+
+result=0
+for phase in running terminal; do
+    # Claim by rename. A concurrent run can publish the next file while curl
+    # reads this one. A newer pending report supersedes a failed attempt.
+    if [ -f "$phase.pending" ]; then
+        mv -f "$phase.pending" "$phase.sending"
+    fi
+    [ -f "$phase.sending" ] || continue
+    if code=$(curl -q --proto '=https' --silent --connect-timeout 2 --max-time 5 \
+        --output /dev/null --write-out '%{http_code}' --header "@$header_file" \
+        --header 'Content-Type: application/json' --data-binary "@$phase.sending" \
+        "$endpoint") && { [ "$code" = 200 ] || [ "$code" = 201 ]; }; then
+        rm -f "$phase.sending"
+    else
+        result=1
+    fi
+done
+exit "$result"

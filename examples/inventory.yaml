@@ -2,7 +2,17 @@
 # the app populated. Import from the UI at Data → Import (this REPLACES all
 # current data). Format matches `GET /export`; ids are referenced by the
 # relationships below, so keep them stable if you edit.
-version: 1
+version: 5
+
+host_types:
+  - name: physical
+    label: physical
+  - name: vm
+    label: vm
+  - name: lxc
+    label: lxc
+  - name: vps
+    label: vps
 
 hosts:
   - id: 1

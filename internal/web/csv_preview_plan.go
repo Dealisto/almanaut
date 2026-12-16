@@ -213,7 +213,7 @@ func (rs resource[T]) csvPreviewItem(record csvInputRecord, current T, mode csvI
 		if mode == csvPatch && record.ID != 0 {
 			return csvFieldText(old[field])
 		}
-		return ""
+		return csvOmittedValue(rs.sing, field, record.ID == 0)
 	}
 	item, err := rs.parseInput(get, record.ID)
 	if err != nil {

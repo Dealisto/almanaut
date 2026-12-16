@@ -16,7 +16,7 @@ import (
 // checks the spec includes it — with no per-entity spec code.
 var everyEntityBase = []string{
 	"/api/hosts", "/api/services", "/api/networks", "/api/domains",
-	"/api/certificates", "/api/backups", "/api/hardware", "/api/subscriptions",
+	"/api/certificates", "/api/backups", "/api/automations", "/api/hardware", "/api/subscriptions",
 	"/api/accounts", "/api/sites", "/api/locations", "/api/racks",
 	"/api/contacts", "/api/vlans", "/api/reservations",
 	"/api/nics", "/api/ports", "/api/interfaces", "/api/ip-addresses",
@@ -300,5 +300,35 @@ func TestOpenAPIExternalBackupReports(t *testing.T) {
 	}
 	if !strings.Contains(getBody(t, h, "/api/docs"), "/api/backups/{id}/runs") {
 		t.Fatal("human reference omits report endpoint")
+	}
+}
+
+func TestOpenAPIAutomationRuns(t *testing.T) {
+	h := newTestServer(t)
+	rec := getJSONResp(t, h, "/api/openapi.json")
+	var doc struct {
+		Paths      map[string]map[string]any
+		Components struct {
+			Schemas map[string]struct {
+				Properties           map[string]any
+				AdditionalProperties *bool
+			}
+		}
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/automations/{id}/runs"
+	if doc.Paths[path]["post"] == nil || doc.Paths[path]["get"] == nil || !strings.Contains(getBody(t, h, "/api/docs"), path) {
+		t.Fatal("run endpoints missing")
+	}
+	s := doc.Components.Schemas["AutomationRunReport"]
+	if len(s.Properties) != 4 || s.AdditionalProperties == nil || *s.AdditionalProperties {
+		t.Fatalf("unexpected report schema %+v", s)
+	}
+	for _, k := range []string{"run_id", "started_at", "completed_at", "status"} {
+		if s.Properties[k] == nil {
+			t.Errorf("missing %s", k)
+		}
 	}
 }

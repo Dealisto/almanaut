@@ -30,6 +30,15 @@ func csvFields(sample any) map[string]bool {
 	return fields
 }
 
+// csvOmittedValue applies only after looking for a supplied column and, for
+// patches, its stored value. An explicitly empty cell still reaches the parser.
+func csvOmittedValue(entityType, field string, create bool) string {
+	if create && entityType == "interface" && field == "enabled" {
+		return "true"
+	}
+	return ""
+}
+
 // importCSV adds or updates entities from a CSV whose header row uses the
 // entity's snake_case field names. A row with a non-empty id updates that row;
 // an empty/absent id creates. The import is all-or-nothing: if any row fails to
@@ -109,6 +118,7 @@ func (rs resource[T]) importCSVContext(ctx context.Context, d handlerDeps, r io.
 			reject(fmt.Sprintf("row %d: has %d columns, expected %d", line, len(rec), columnCount))
 			continue
 		}
+		id, create := int64(0), true
 		get := func(field string) string {
 			if field == "backup_policy_present" && rs.sing == "backup" {
 				if _, present := columns["expected_interval_hours"]; present {
@@ -125,10 +135,9 @@ func (rs resource[T]) importCSVContext(ctx context.Context, d handlerDeps, r io.
 			if index, exists := columns[field]; exists {
 				return rec[index]
 			}
-			return ""
+			return csvOmittedValue(rs.sing, field, create)
 		}
 
-		id, create := int64(0), true
 		if raw := strings.TrimSpace(get("id")); raw != "" {
 			parsed, perr := strconv.ParseInt(raw, 10, 64)
 			if perr != nil {
