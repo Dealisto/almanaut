@@ -121,7 +121,7 @@ or browser restore operation in this workflow.
 
 ## Export format compatibility
 
-Exports use **format version 5** and include automation inventory. Versions 1 through 4 remain importable. Replacing inventory clears automation run evidence, private script copies, upload credentials and alert state. Full database backups include this private data.
+Exports use **format version 5** and include automation inventory. Versions 1 through 4 remain importable. Replacing inventory clears automation run evidence, private script copies, upload credentials and per-job alert receipts. The instance remembers previously seen notification destinations. Protected timer pairings and saved pause evidence require administrator recovery before replacement. Full database backups include this private data.
 
 Version 4 added each host's `agent_protected_fields`,
 structured `network_interfaces` and `ip_addresses`, and each backup's

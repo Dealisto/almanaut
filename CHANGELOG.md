@@ -10,45 +10,45 @@ details are listed there.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-15
+
 ### Added
-- Allow administrators to request a schedule change, pause, resume or immediate run for a locally allowlisted systemd timer. Show observed state, synchronize the documented schedule, and audit each request and outcome.
-- Track scheduled automations, prioritize failed and late jobs in Needs attention, and filter the inventory by status. Administrators can enable private script copies with a separate write-only upload credential.
-- Add a centralized discovery deviations page using persisted successful source
-  observations, source failures, filters and fresh confirmation before updates.
-- Add transactional CSV preview with patch/replace modes, expiring per-user
-  confirmation tokens and rejection when reviewed inventory has changed.
-- Add structured logical interfaces and IPv4/IPv6 allocations, integrated with
-  inventory CRUD, IPAM, owner links, history, search and inventory exports.
-- Add opt-in read-only SNMPv3/SNMPv2c and LLDP collection, persistent observations,
-  reviewed physical-port imports and explicit confirmed cable connections.
-- Track external backup job outcomes through an authenticated idempotent report
-  API, bounded run history and expected-success interval monitoring.
-- Add administrator-controlled health rules and thresholds, shared by inventory
-  health reports and dashboard counts, with atomic configuration auditing.
-- Protect selected host fields (`ips`, `os`, `cpu`, `ram`, `disk`) from inventory
-  agent updates while retaining the observed values on the host page. Existing
-  hosts remain unprotected until explicitly configured. API and CSV updates
-  that omit the policy preserve it; explicit empty values clear it.
-- Add live database backup and read-only verification commands, optional
-  scheduled snapshots with retention, and an admin-only snapshot list that
-  survives restarts. Backups include the complete SQLite database; external
-  configuration and secret files remain separately managed.
-- Add a bounded physical topology view with device, rack and site scopes,
-  directly connected peers, accessible connection tables and SVG export.
+
+- Track scheduled automations, record run outcomes through a dedicated reporting
+  credential, and see failed or late jobs on the dashboard and Checks page.
+  Notification destinations receive failure summaries across reporting gaps.
+  Administrators can opt individual jobs into private, read-only script copies.
+- Optionally pair a systemd timer with a host helper. Administrators can request
+  a run, pause, resume or schedule change within the host's allowlist and compare
+  observed settings with the documented schedule. Control is off by default.
+  Request history, stale pause evidence and offline recovery are available.
+- Record logical interfaces and IPv4/IPv6 allocations in inventory and IPAM.
+  Explore physical topology by device, rack or site and export it as SVG.
+- Collect read-only SNMPv2c or SNMPv3 observations, review LLDP neighbors,
+  import physical ports and explicitly confirm cable connections.
+- Review discovery deviations across configured sources. Fresh confirmation
+  protects inventory updates, and failed observations remain visible.
+- Protect selected host fields (`ips`, `os`, `cpu`, `ram`, `disk`) against
+  inventory-agent updates while retaining the reported values for inspection.
+  Existing hosts start with no protected fields.
+- Record external backup job outcomes with an authenticated, idempotent report
+  API and monitor the expected interval between successful runs.
+- Create and verify live SQLite backups, schedule snapshots with retention and
+  inspect the stored snapshots as an administrator. External configuration and
+  secret files must be backed up separately.
+- Configure inventory health rules and thresholds as an administrator. The
+  dashboard and Checks page use those settings and changes are audited.
 
 ### Changed
-- Export inventory format version 4 to preserve host agent-protection policies,
-  structured interfaces/IP addresses and backup interval policies;
-  imports still accept versions 1 through 3. Older binaries reject the new
-  format, so retain a pre-upgrade database backup for rollback.
 
-### Fixed
-- Preserve the original timer mapping across reboots and restored storage. Check atomic rename support and the first deadline before changing a systemd schedule. Accept safe minimum intervals and allow an explicit resume to catch up after a missed run.
-- Give resumed jobs a new reporting interval, keep the last known pause visible when confirmation expires, and let administrators acknowledge a protected detach and clear retained evidence even with control disabled.
-- Recover corrupt or future-dated clock checkpoints offline, retain conflicting receipts locally, and recheck the issuing administrator before each request delivery.
-- Preserve caller-exported variables in jobs launched by the automation reporting wrapper.
-- Start new automation alert destinations with the current open failure. Send returning destinations one count of missed failure episodes per automation, including after restarts and run-history pruning.
-- Remove retired private script data from the live database and WAL in the background. Inventory saves complete while cleanup is pending. Retry interrupted cleanup with backoff and rebuild only databases that could contain older script remnants.
+- Inventory YAML exports use format 5, including automations, host protection
+  policies, logical interfaces, IP addresses and backup monitoring intervals.
+  Formats 1 through 4 remain importable. Keep a pre-upgrade database backup
+  with the matching binary for rollback.
+- The Data page CSV form now defaults to **Patch** and shows a preview before
+  applying changes. It rejects files over 500 data rows or 8 MiB. **Replace**
+  remains available. `POST /import-csv` keeps its immediate, confirmed
+  full-row replacement behavior for existing integrations.
 
 ## [1.2.1] - 2026-12-15
 
@@ -651,7 +651,8 @@ capabilities that make up v1.0.
 - Versioned releases: pushing a `v*` tag publishes prebuilt binaries with
   checksums (goreleaser) and container tags `:X.Y.Z`, `:X.Y`, and `:latest`.
 
-[Unreleased]: https://github.com/Dealisto/almanaut/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/Dealisto/almanaut/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Dealisto/almanaut/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/Dealisto/almanaut/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Dealisto/almanaut/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Dealisto/almanaut/compare/v1.1.0...v1.1.1

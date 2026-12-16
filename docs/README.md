@@ -2,9 +2,8 @@
 
 # Documentation
 
-These guides describe the current source tree, including changes listed under
-[Unreleased](../CHANGELOG.md#unreleased). When running a tagged release, use
-the documentation from the same tag; the `:dev` container follows `master`.
+These guides cover version 1.3.0. Use the documentation for the tag you run.
+The `:dev` container follows `master`. [Upgrade from 1.2.1](installation.md#upgrading-from-121)
 
 | Page | What's in it |
 |---|---|
