@@ -366,8 +366,11 @@ func New(cfg Config) http.Handler {
 			fields: func(s domain.Software) []fieldRow {
 				return []fieldRow{{"Version", s.Version}, {"Subtype", s.Subtype}}
 			},
-			newItem:  domain.Software{},
-			listTmpl: "software.html", formTmpl: "software_form.html",
+			newItem:       domain.Software{},
+			formOptions:   softwareFormExtras,
+			saveFormLinks: saveSoftwareLinks,
+			listUsage:     softwareUsage(software),
+			listTmpl:      "software.html", formTmpl: "software_form.html",
 		},
 		resource[domain.Network]{
 			name: "networks", sing: "network", title: "Networks", heading: "Network",

@@ -36,11 +36,28 @@ are optional text. Pick a suggestion such as Database, Runtime or Web server,
 or type your own subtype. Versions keep their exact spelling, including suffixes
 such as `-rc.1`. Software is maintained manually.
 
-Use one record per release. For example, create **Postgres** with version
-`18.0` and subtype **Database**. In **Relationships**, add **Postgres 18.0
-runs on Host A** and repeat for **Host B**. Then add **Cluster depends on
-Postgres 18.0** from the service. Each link appears under **Connections**
-on both records.
+Use one record per release. For example, enter **Postgres**, **18.0** and
+**Database**. Under **Installed on**, check Host A and Host B. Under **Used by**,
+check the Cluster service. Save once to record both installations and the
+service dependency. The release and its links are saved together.
+
+- **Installed on** creates *Postgres 18.0 runs on Host A* and the same link to Host B.
+- **Used by** creates *Cluster depends on Postgres 18.0*.
+- **Usage** in the list reads **2 hosts, 1 service**. Select the count to open
+  **Connections**. Each endpoint counts once, even with duplicate links.
+  Connections shows each link on both records.
+
+On longer lists, type part of a name and choose **Filter choices**. Checked
+items stay visible. Filtering keeps your draft without saving. Use Tab to move
+and Space to check or uncheck choices. This also works without JavaScript.
+
+To remove an installation or dependency, edit the release and uncheck it.
+This removes all copies of that specific link. Other kinds and directions
+remain visible in **Connections** and do not count toward usage. For example,
+*Postgres runs on Cluster* is a separate link. To correct it, first select
+Cluster under **Used by** and save, then remove the old link in **Relationships**.
+Changes made through the form appear in the release history. Viewers can read
+usage and connections. Only editors and administrators can save changes.
 
 Editing the version changes the label for every linked record. To upgrade just
 one host, create the new release separately and move that host's relationship.

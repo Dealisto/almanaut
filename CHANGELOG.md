@@ -10,6 +10,14 @@ details are listed there.
 
 ## [Unreleased]
 
+### Added
+
+- Track software releases with optional versions and custom subtypes. Choose
+  multiple hosts and services on the software form, search long lists and
+  follow usage counts to Connections. The release history records changes
+  to these links. Software is searchable and available through the JSON API,
+  CSV import and YAML inventory format 6.
+
 ## [1.3.0] - 2026-12-15
 
 ### Added

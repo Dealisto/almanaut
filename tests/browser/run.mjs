@@ -984,6 +984,50 @@ try {
   await navigate("/backups/1/runs");
   results.push({name: "backup run page displays the recorded result", passed:
     await evaluate(`document.querySelector('main').textContent.includes('Browser outcome') && document.querySelector('main').textContent.includes('success')`)});
+  await evaluate(`(async () => {
+    for (let i = 1; i <= 13; i++) {
+      const response = await fetch("/api/services", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({name: "Consumer " + i, kind: "native"})});
+      if (!response.ok) throw new Error("Could not create software consumer: " + response.status);
+    }
+  })()`);
+  // Disable page scripts. DevTools can still inspect and focus native controls.
+  await client.send("Emulation.setScriptExecutionDisabled", {value: true}, sessionId);
+  await navigate("/software/new");
+  for (const field of ["host_ids", "service_ids"]) {
+    await evaluate(`document.querySelector('input[name="${field}"]').focus()`);
+    for (const type of ["keyDown", "keyUp"]) {
+      await client.send("Input.dispatchKeyEvent", {type, key: " ", code: "Space", windowsVirtualKeyCode: 32}, sessionId);
+    }
+  }
+  results.push({name: "software host and service choices work with Space without page scripts", passed:
+    await evaluate(`document.querySelectorAll('fieldset input:checked').length === 2`)});
+  await evaluate(`(() => {
+    const form = document.querySelector("form.stack");
+    form.elements.name.value = "Browser engine";
+    form.elements.link_search.value = "Consumer 13";
+    form.elements.filter_links.click();
+  })()`);
+  await waitForPage("/software");
+  results.push({name: "filtering without scripts keeps the software draft and selections", passed:
+    await evaluate(`document.querySelector('form.stack input[name=name]').value === "Browser engine" &&
+      document.querySelectorAll("fieldset input:checked").length === 2 &&
+      document.querySelectorAll("fieldset input:not(:checked)").length === 1 &&
+      document.querySelector("fieldset input:not(:checked)").closest("label").textContent.includes("Consumer 13")`)});
+  await submitForm("form.stack", {version: "42"});
+  const usage = await evaluate(`[...document.querySelectorAll('tbody tr')].find(row =>
+    row.textContent.includes("Browser engine")).querySelector('a[href$="#connections"]').getAttribute("href")`);
+  results.push({name: "software usage links to Connections", passed: await evaluate(`
+    document.querySelector('a[href="${usage}"]').textContent === "1 host, 1 service"`)});
+  await navigate(usage);
+  results.push({name: "software connections show both directions", passed: await evaluate(`
+    ["runs on", "depends on"].every(kind => document.querySelector("#connections").textContent.includes(kind))`)});
+  await navigate(usage.split("#")[0] + "/edit");
+  await evaluate(`document.querySelector('input[name="host_ids"]:checked').click()`);
+  await submitForm("form.stack", {});
+  results.push({name: "editing software without scripts removes only the unchecked host", passed:
+    await evaluate(`document.querySelector('a[href="${usage}"]').textContent === "0 hosts, 1 service"`)});
+  await client.send("Emulation.setScriptExecutionDisabled", {value: false}, sessionId);
   const password = randomUUID();
   const authDir = await mkdtemp(join(temporary, "automations-"));
   const authServer = child(binary, [authDir], {...process.env, ALMANAUT_BROWSER_PASSWORD: password});

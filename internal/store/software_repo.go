@@ -106,3 +106,39 @@ func scanSoftware(row scanner) (domain.Software, error) {
 	}
 	return s, nil
 }
+
+// SoftwareUsage counts distinct installations and consumers for a release.
+type SoftwareUsage struct {
+	Hosts, Services int64
+}
+
+// Usage reads one page of counts, including releases with no links.
+// Keep the directions in sync with the software form's managed relationships.
+func (r *SoftwareRepo) Usage(ids []int64) (map[int64]SoftwareUsage, error) {
+	usage := make(map[int64]SoftwareUsage, len(ids))
+	err := eachIDBatch(ids, func(placeholders string, args []any) error {
+		rows, err := r.db.Query(`WITH page AS (SELECT id FROM software WHERE id IN (`+placeholders+`)),
+    links AS (
+      SELECT from_id AS release, to_id AS host, NULL AS service FROM relationships
+      WHERE from_type='software' AND kind='runs on' AND to_type='host' AND from_id IN page
+      UNION ALL
+      SELECT to_id, NULL, from_id FROM relationships
+      WHERE to_type='software' AND kind='depends on' AND from_type='service' AND to_id IN page
+    )
+    SELECT release, count(DISTINCT host), count(DISTINCT service) FROM links GROUP BY release`, args...)
+		if err != nil {
+			return fmt.Errorf("query software usage: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			var counts SoftwareUsage
+			if err := rows.Scan(&id, &counts.Hosts, &counts.Services); err != nil {
+				return fmt.Errorf("scan software usage: %w", err)
+			}
+			usage[id] = counts
+		}
+		return rows.Err()
+	})
+	return usage, err
+}

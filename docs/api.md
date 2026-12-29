@@ -163,8 +163,12 @@ trailing zeros and release suffixes.
 ```
 
 Links are separate from the record. In `GET /api/relationships` results,
-look for `software` in `from_type` or `to_type` and match the corresponding ID. Manage links in
-[Relationships](inventory-model.md#software) or include them in YAML imports.
+count distinct host IDs for `software runs on host` and distinct service IDs
+for `service depends on software` to reproduce the list's usage counts.
+Creating or updating a software record via JSON writes record fields only,
+so existing clients can update a version without replacing links. Manage
+links in the [software form](inventory-model.md#software), in Relationships
+or through a full YAML import.
 
 ## Pagination and filtering
 

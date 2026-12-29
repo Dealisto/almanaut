@@ -18,7 +18,25 @@
     <option value="Runtime"></option>
     <option value="Web server"></option>
   </datalist>
-  <p class="muted">Use one record per version. Leave the version empty if you do not know it. After saving, use Relationships: the software <strong>runs on</strong> a host, and a service <strong>depends on</strong> the software.</p>
+  <p class="muted">Use one record per version. Leave the version empty if you do not know it.</p>
+  <input type="hidden" name="software_links" value="{{.Extras.Snapshot}}">
+  {{if .Extras.Searchable}}
+  <div class="software-search" id="link-search">
+    <label>Search hosts and services<input type="search" name="link_search" value="{{.Extras.Search}}"></label>
+    <button class="btn" type="submit" name="filter_links" value="1" formaction="{{.Action}}#link-search" formnovalidate>Filter choices</button>
+  </div>
+  <p class="muted">Filtering keeps checked choices visible. Clear the search and filter again to show all.</p>
+  {{end}}
+  {{range $group := .Extras.Groups}}
+  <fieldset class="check-group software-links">
+    <legend>{{$group.Legend}} {{if eq $group.Field "host_ids"}}(hosts){{else}}(services){{end}}</legend>
+    <div class="check-grid">
+      {{range .Choices}}
+      <label class="check"><input type="checkbox" name="{{$group.Field}}" value="{{.ID}}"{{if .Checked}} checked{{end}}> {{.Label}}</label>
+      {{else}}<span class="muted">{{if $.Extras.Search}}No matches{{else}}No records yet{{end}}</span>{{end}}
+    </div>
+  </fieldset>
+  {{end}}
   <label>Notes<textarea name="notes">{{.Item.Notes}}</textarea></label>
   {{template "customFieldsForm" .Extras.customFields}}
   <div class="actions">

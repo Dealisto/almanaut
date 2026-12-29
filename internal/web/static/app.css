@@ -370,6 +370,11 @@ ul.related li a{font-weight:500}
 .recovery-codes code{display:block;padding:7px 11px;border:1px solid var(--border);border-radius:5px;text-align:center}
 .check-group{border:1px solid var(--border);border-radius:6px;padding:12px 15px;margin:0}
 .check-group legend{font-size:12px;color:var(--muted);padding:0 6px}
+.software-search{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+form.stack .software-search label{flex:1 1 200px;margin:0}
+.software-links{min-width:0}
+.software-links .check-grid{max-height:14rem;overflow:auto;overflow-wrap:anywhere;padding:4px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+form.stack .software-links .check{margin-bottom:0}
 .check-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px 14px;margin-top:7px}
 .check{display:flex;align-items:center;gap:6px;font-weight:400}
 .check input{width:auto;margin:0}

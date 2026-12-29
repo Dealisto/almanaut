@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"reflect"
 	"testing"
@@ -87,5 +88,46 @@ func TestSoftwareYAMLReplacement(t *testing.T) {
 	}
 	if n, err := NewSoftwareRepo(dest).Count(); err != nil || n != 0 {
 		t.Fatalf("legacy replacement: %d, %v", n, err)
+	}
+}
+
+type usageQueryCounter struct {
+	DBTX
+	queries int
+}
+
+func (db *usageQueryCounter) Query(q string, args ...any) (*sql.Rows, error) {
+	db.queries++
+	return db.DBTX.Query(q, args...)
+}
+
+func TestSoftwareUsagePage(t *testing.T) {
+	db := newTestDB(t)
+	if _, err := db.Exec(`WITH RECURSIVE nums(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM nums WHERE n<101)
+ INSERT INTO software(name) SELECT printf('Engine-%03d',n) FROM nums;
+ INSERT INTO relationships(from_type,from_id,kind,to_type,to_id)
+ SELECT 'software',id,'runs on','host',1 FROM software;
+ INSERT INTO relationships(from_type,from_id,kind,to_type,to_id) VALUES
+ ('software',2,'runs on','host',1),('service',1,'depends on','software',2),
+ ('service',1,'depends on','software',2),('software',2,'runs on','service',2);`); err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for i := int64(2); i <= 101; i++ {
+		ids = append(ids, i)
+	}
+	counter := &usageQueryCounter{DBTX: db}
+	usage, err := (&SoftwareRepo{db: counter}).Usage(ids)
+	if err != nil || counter.queries != 1 || len(usage) != len(ids) {
+		t.Fatalf("page: %d queries, %d entries, %v", counter.queries, len(usage), err)
+	}
+	for _, id := range ids {
+		want := SoftwareUsage{Hosts: 1}
+		if id == 2 {
+			want.Services = 1
+		}
+		if usage[id] != want {
+			t.Fatalf("software %d: %+v, want %+v", id, usage[id], want)
+		}
 	}
 }

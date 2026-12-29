@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Dealisto/almanaut/internal/domain"
+	"github.com/Dealisto/almanaut/internal/store"
 )
 
 func TestSoftwareConnections(t *testing.T) {
@@ -58,7 +59,10 @@ func TestSoftwarePermissions(t *testing.T) {
 	h := newAuthedTestHandler(t, db)
 	editor := seedUserAndLogin(t, h, db, "ed", domain.RoleEditor)
 	viewer := seedUserAndLogin(t, h, db, "vic", domain.RoleViewer)
-	if code := csrfPost(t, h, editor, "/software", "name=Java&version=21"); code != http.StatusSeeOther {
+	if _, err := store.NewHostRepo(db).Create(domain.Host{Name: "Alpha", Type: "vm"}); err != nil {
+		t.Fatal(err)
+	}
+	if code := csrfPost(t, h, editor, "/software", "name=Java&version=21&software_links=&host_ids=1"); code != http.StatusSeeOther {
 		t.Fatalf("editor create: %d", code)
 	}
 	for _, path := range []string{"/software", "/software/1"} {
@@ -69,9 +73,12 @@ func TestSoftwarePermissions(t *testing.T) {
 		}
 	}
 	for _, path := range []string{"/software", "/software/1", "/software/1/delete"} {
-		if code := csrfPost(t, h, viewer, path, "name=changed"); code != http.StatusForbidden {
+		if code := csrfPost(t, h, viewer, path, "name=changed&software_links=1"); code != http.StatusForbidden {
 			t.Errorf("viewer POST %s: %d", path, code)
 		}
+	}
+	if links, err := store.NewRelationshipRepo(db).List(); err != nil || len(links) != 1 || links[0].ToID != 1 {
+		t.Fatalf("viewer changed links: %+v %v", links, err)
 	}
 	rw := mkToken(t, db, "writer", domain.RoleEditor, domain.ScopeReadWrite)
 	ro := mkToken(t, db, "reader", domain.RoleEditor, domain.ScopeReadOnly)

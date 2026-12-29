@@ -84,6 +84,8 @@ inventory and search pages:
   selections and counts, prevent empty actions, and reconcile restored values.
   A real server-rendered source page is checked against a deterministic fake
   container scanner; no external engine is contacted.
+- Software creation and editing with page scripts disabled, keyboard selection
+  of hosts and services, usage links and partial removal.
 - Selection labels distinguish software versions and safely display quotes,
   ampersands and HTML-looking names across the tested inventory types.
 - Distinct empty-search and out-of-range-search messages, with a working
