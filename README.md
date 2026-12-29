@@ -39,7 +39,7 @@ for scheduled snapshots and the external configuration to preserve separately.
   CSV patch previews with stale-change detection.
 - **Backup evidence and health policy** — verified database snapshots, external
   backup run reports and configurable inventory health rules.
-- **20 entity types** — hosts, services, networks, domains, certificates,
+- **21 entity types** — hosts, services, [software](docs/inventory-model.md#software), networks, domains, certificates,
   backups, hardware, subscriptions, accounts, sites, locations, racks,
   contacts, VLANs, IP reservations, NICs, ports, logical interfaces, IP addresses, and automations
 - **Relationships & a neighbourhood graph** on every detail page (a service

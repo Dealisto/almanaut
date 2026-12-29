@@ -92,7 +92,7 @@ func TestAutomationSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if snap.Version != 5 || !reflect.DeepEqual(snap.Automations, []domain.Automation{job}) {
+	if snap.Version != snapshotVersion || !reflect.DeepEqual(snap.Automations, []domain.Automation{job}) {
 		t.Fatalf("unexpected v%d export: %+v", snap.Version, snap.Automations)
 	}
 	raw, err := yaml.Marshal(snap)

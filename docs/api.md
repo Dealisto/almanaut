@@ -152,6 +152,20 @@ curl -s http://localhost:8080/api/certificates \
   -H "Authorization: Bearer alm_..." | jq '.[] | {subject, expires_on}'
 ```
 
+### Software
+
+Use `/api/software` and `/api/software/{id}` for the standard inventory
+operations. Only `name` is required. Send the version as a string to preserve
+trailing zeros and release suffixes.
+
+```json
+{"name":"Postgres","version":"18.0","subtype":"Database","notes":"Primary release"}
+```
+
+Links are separate from the record. In `GET /api/relationships` results,
+look for `software` in `from_type` or `to_type` and match the corresponding ID. Manage links in
+[Relationships](inventory-model.md#software) or include them in YAML imports.
+
 ## Pagination and filtering
 
 Entity collection endpoints, `/api/search`, and `/api/relationships` return

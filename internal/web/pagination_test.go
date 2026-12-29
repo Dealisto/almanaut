@@ -166,7 +166,7 @@ func TestSearchPaginationIncludesTagsAndPreservesCatalogOrder(t *testing.T) {
 
 func TestEveryInventoryTypeSupportsDatabasePages(t *testing.T) {
 	h, _ := newTestServerDB(t)
-	for _, path := range []string{"hosts", "services", "networks", "domains", "certificates", "backups", "hardware", "subscriptions", "accounts", "sites", "locations", "racks", "contacts", "vlans", "reservations", "nics", "ports"} {
+	for _, path := range []string{"hosts", "services", "software", "networks", "domains", "certificates", "backups", "hardware", "subscriptions", "accounts", "sites", "locations", "racks", "contacts", "vlans", "reservations", "nics", "ports"} {
 		for _, prefix := range []string{"/", "/api/"} {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, httptest.NewRequest("GET", prefix+path+"?q=example&sort=Name&per_page=1", nil))

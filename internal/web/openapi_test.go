@@ -15,7 +15,7 @@ import (
 // added, this list (and the catalog) grow together; the coverage test then
 // checks the spec includes it — with no per-entity spec code.
 var everyEntityBase = []string{
-	"/api/hosts", "/api/services", "/api/networks", "/api/domains",
+	"/api/hosts", "/api/services", "/api/software", "/api/networks", "/api/domains",
 	"/api/certificates", "/api/backups", "/api/automations", "/api/hardware", "/api/subscriptions",
 	"/api/accounts", "/api/sites", "/api/locations", "/api/racks",
 	"/api/contacts", "/api/vlans", "/api/reservations",

@@ -64,8 +64,8 @@ func TestTagLabelsMatchCatalogAcrossAllEntityTypes(t *testing.T) {
 		if ref.Type == "ipaddress" {
 			base = "ip-addresses"
 		}
-		if ref.Type == "hardware" {
-			base = "hardware"
+		if ref.Type == "hardware" || ref.Type == "software" {
+			base = ref.Type
 		}
 		want["/"+base+"/"+itoa(ref.ID)] = label
 		if err := tags.Add(domain.Tag{EntityType: ref.Type, EntityID: ref.ID, Name: "selected"}); err != nil {
@@ -94,7 +94,8 @@ func TestTagLabelsMatchCatalogAcrossAllEntityTypes(t *testing.T) {
 func seedCatalogLabelFixtures(t *testing.T, db *sql.DB) {
 	t.Helper()
 	snapshot := store.Snapshot{
-		Version:       5,
+		Version:       6,
+		Software:      []domain.Software{{ID: 1, Name: "Postgres", Version: "18.0"}},
 		HostTypes:     domain.DefaultHostTypes(),
 		Automations:   []domain.Automation{{ID: 1, Name: "Refresh indexes", SchedulerKind: "systemd"}},
 		Interfaces:    []domain.NetworkInterface{{ID: 1, OwnerType: "host", OwnerID: 1, Name: "eth0", Kind: "physical", Enabled: true}},

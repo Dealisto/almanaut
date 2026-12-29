@@ -1000,6 +1000,17 @@ func parseService(get func(string) string, id int64) domain.Service {
 	}
 }
 
+// Preserve text verbatim when a CSV patch supplies omitted fields from storage.
+func parseSoftware(get func(string) string, id int64) domain.Software {
+	return domain.Software{
+		ID:      id,
+		Name:    get("name"),
+		Version: get("version"),
+		Subtype: get("subtype"),
+		Notes:   get("notes"),
+	}
+}
+
 func parseNetwork(get func(string) string, id int64) domain.Network {
 	vlanID, _ := strconv.ParseInt(get("vlan_id"), 10, 64)
 	return domain.Network{

@@ -108,11 +108,12 @@
     return new DOMParser().parseFromString(await response.text(), "text/html");
   }
   const name = 'Browser "quoted" & <script>window.injected = true</script>';
-  const lists = ["hosts", "services", "networks", "domains", "certificates", "backups", "automations", "hardware",
+  const lists = ["hosts", "services", "software", "networks", "domains", "certificates", "backups", "automations", "hardware",
     "subscriptions", "accounts", "sites", "locations", "racks", "contacts", "vlans", "reservations", "nics", "ports"];
   for (const list of lists) {
     const doc = await page(`/${list}`);
     let expected = `Select ${name}`;
+    if (list === "software") expected = `Select ${name} 18.0`;
     if (list === "domains") expected = "Select browser.example.test";
     if (list === "vlans") expected = `Select VLAN 42 (${name})`;
     if (list === "nics" || list === "ports") expected = `Select ${name} on ${name}`;

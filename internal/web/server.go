@@ -113,6 +113,7 @@ func New(cfg Config) http.Handler {
 	if nics == nil {
 		nics = store.NewNICRepo(cfg.DB)
 	}
+	software := store.NewSoftwareRepo(cfg.DB)
 	automations := store.NewAutomationRepo(cfg.DB)
 	interfaces := store.NewInterfaceRepo(cfg.DB)
 	addresses := store.NewIPAddressRepo(cfg.DB)
@@ -313,6 +314,7 @@ func New(cfg Config) http.Handler {
 	hostRS.captureEffects = hostAutomationEffects(automations, automationRS)
 	portRS.captureEffects = portConnectionEffects(ports, portRS)
 	nicRS.captureEffects = nicPortEffects(ports, portRS)
+	const softwareLabel = "CASE WHEN e.version='' THEN e.name ELSE e.name||' '||e.version END"
 	resources := []mountable{
 		hostRS,
 		resource[domain.Service]{
@@ -343,6 +345,29 @@ func New(cfg Config) http.Handler {
 			newItem:  domain.Service{Kind: "container"},
 			listTmpl: "services.html", formTmpl: "service_form.html",
 			extras: func() map[string]any { return map[string]any{"Kinds": domain.ServiceKinds} },
+		},
+		resource[domain.Software]{
+			name: "software", sing: "software", title: "Software", heading: "Software",
+			search: []string{softwareLabel, "e.subtype", "e.notes"},
+			query: store.InventoryQuery{
+				Table: "software", Label: softwareLabel, Order: "e.name",
+				Fields: []store.InventoryField{
+					sqlField("Name", "e.name"),
+					sqlField("Version", "e.version"),
+					sqlField("Subtype", "e.subtype"),
+				},
+			},
+			repo:  software,
+			parse: parseSoftware,
+			label: domain.Software.Label,
+			id:    func(s domain.Software) int64 { return s.ID },
+			setID: func(s *domain.Software, id int64) { s.ID = id },
+			notes: func(s domain.Software) string { return s.Notes },
+			fields: func(s domain.Software) []fieldRow {
+				return []fieldRow{{"Version", s.Version}, {"Subtype", s.Subtype}}
+			},
+			newItem:  domain.Software{},
+			listTmpl: "software.html", formTmpl: "software_form.html",
 		},
 		resource[domain.Network]{
 			name: "networks", sing: "network", title: "Networks", heading: "Network",
@@ -893,7 +918,7 @@ func New(cfg Config) http.Handler {
 	}
 
 	repos := entityRepos{
-		hosts: hosts, services: services, networks: networks,
+		hosts: hosts, services: services, software: software, networks: networks,
 		domains: domains, certificates: certificates, backups: backups, automations: automations,
 		hardware: hardware, subscriptions: subscriptions, accounts: accounts,
 		vlans:        vlans,

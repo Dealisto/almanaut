@@ -13,6 +13,7 @@ bulk](lists-and-views.md), and the inventory as a whole is audited on the
 |---|---|
 | **Hosts** | Physical machines, VMs, LXC containers, and VPSes |
 | **Services** | The things running on your hosts |
+| **[Software](#software)** | Versions of products used by hosts and services |
 | **Networks** | Subnets, with built-in IPAM (usage, capacity, next-free IP) |
 | **Domains** | DNS names / FQDNs |
 | **Certificates** | TLS certs with expiry tracking |
@@ -27,6 +28,23 @@ bulk](lists-and-views.md), and the inventory as a whole is audited on the
 | **IP reservations** | Named reserved ranges within a network |
 | **NICs** | Network cards on a host (onboard or expansion) |
 | **Ports** | Physical network ports on hosts and hardware, and the cables between them |
+
+## Software
+
+Open **Software → New software record** and enter a name. Version and subtype
+are optional text. Pick a suggestion such as Database, Runtime or Web server,
+or type your own subtype. Versions keep their exact spelling, including suffixes
+such as `-rc.1`. Software is maintained manually.
+
+Use one record per release. For example, create **Postgres** with version
+`18.0` and subtype **Database**. In **Relationships**, add **Postgres 18.0
+runs on Host A** and repeat for **Host B**. Then add **Cluster depends on
+Postgres 18.0** from the service. Each link appears under **Connections**
+on both records.
+
+Editing the version changes the label for every linked record. To upgrade just
+one host, create the new release separately and move that host's relationship.
+Deleting a release removes its links and leaves the hosts and services intact.
 
 ## Host types
 

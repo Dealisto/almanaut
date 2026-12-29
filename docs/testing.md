@@ -84,14 +84,14 @@ inventory and search pages:
   selections and counts, prevent empty actions, and reconcile restored values.
   A real server-rendered source page is checked against a deterministic fake
   container scanner; no external engine is contacted.
-- Human-readable selection labels for all 17 inventory types, including quotes,
-  ampersands, and HTML-looking names where domain validation permits them.
+- Selection labels distinguish software versions and safely display quotes,
+  ampersands and HTML-looking names across the tested inventory types.
 - Distinct empty-search and out-of-range-search messages, with a working
   first-page URL that preserves the query.
-- List-to-detail return links for all 17 entity types, preserving filter, sort
+- List-to-detail return links for the tested entity types, preserving filter, sort
   and page state, plus actual navigation through a detail tab back to a filtered
   list. Go tests reject external, malformed and unrelated return destinations.
-- New and Edit form navigation for all 17 inventory types, including actual
+- New and Edit form navigation for the tested entity types, including actual
   Cancel navigation and a validation-error/corrected-save flow that preserves
   both the entered draft and the original list controls.
 - Adding and deleting tags, journal entries and attachments from a detail page,
@@ -114,7 +114,7 @@ inventory and search pages:
 - Integer fields after server rejection, including exponent notation accepted
   by native number inputs: retries retain the draft and leave stored values and
   history unchanged until correction.
-- Out-of-range states for all 17 inventory lists, with a first-page link that
+- Out-of-range states for the tested inventory lists, with a first-page link that
   preserves the query, sorting, and page size; empty filters stay distinct.
 - Mobile navigation focus, keyboard trapping, Escape, and search shortcuts on
   the real hosts page, including switching from desktop to a narrow viewport.
