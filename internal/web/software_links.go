@@ -1,10 +1,12 @@
 package web
 
 import (
+	"cmp"
 	"database/sql"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -83,6 +85,13 @@ func selectedSoftwareLinks(form url.Values) (softwareLinks, error) {
 	return links, invalid
 }
 
+// HTML implicit submission does not identify the focused input. Without
+// scripts, a changed search takes precedence and the response keeps the draft.
+func filterLinkChoices(req *http.Request) bool {
+	form := req.PostForm
+	return form.Has("filter_links") || (form.Has("implicit_links") && form.Get("link_search") != form.Get("applied_search"))
+}
+
 func softwareFormExtras(req *http.Request, d handlerDeps, id int64) (map[string]any, error) {
 	tx, err := d.db.BeginTx(req.Context(), &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -93,6 +102,7 @@ func softwareFormExtras(req *http.Request, d handlerDeps, id int64) (map[string]
 	if err != nil {
 		return nil, err
 	}
+	stale := req.PostForm.Has("software_links") && snapshot != req.PostForm.Get("software_links")
 	if req.PostForm.Has("software_links") {
 		links, _ = selectedSoftwareLinks(req.PostForm)
 		snapshot = req.PostForm.Get("software_links")
@@ -120,7 +130,10 @@ func softwareFormExtras(req *http.Request, d handlerDeps, id int64) (map[string]
 		}
 		groups = append(groups, group)
 	}
-	return map[string]any{"Groups": groups, "Snapshot": snapshot, "Search": search, "Searchable": searchable}, tx.Commit()
+	return map[string]any{
+		"Groups": groups, "Snapshot": snapshot, "Search": search, "Searchable": searchable,
+		"Filtered": filterLinkChoices(req), "Stale": stale,
+	}, tx.Commit()
 }
 
 func softwareLinkField(typ string) string {
@@ -133,6 +146,9 @@ func softwareLinkField(typ string) string {
 func saveSoftwareLinks(req *http.Request, tx *sql.Tx, d handlerDeps, item domain.Software) error {
 	// Legacy forms and record-only clients have no selection to reconcile.
 	if !req.PostForm.Has("software_links") {
+		if req.PostForm.Has("host_ids") || req.PostForm.Has("service_ids") {
+			return &store.ConstraintError{Reason: "Missing software link state. Review your selections before saving."}
+		}
 		return nil
 	}
 	desired, err := selectedSoftwareLinks(req.PostForm)
@@ -145,36 +161,43 @@ func saveSoftwareLinks(req *http.Request, tx *sql.Tx, d handlerDeps, item domain
 		return err
 	}
 	if snapshot != req.PostForm.Get("software_links") {
-		return &store.ConstraintError{Reason: "Software links changed. Reload the edit form and review the current selections."}
+		return &store.ConstraintError{Reason: "Software links changed. Review the current selections before editing again."}
 	}
-	var added, removed []domain.EntityRef
+	var changed []domain.EntityRef
 	for ref := range desired {
 		if _, exists := current[ref]; !exists {
-			added = append(added, ref)
+			changed = append(changed, ref)
 		}
 	}
 	for ref := range current {
 		if _, keep := desired[ref]; !keep {
-			removed = append(removed, ref)
+			changed = append(changed, ref)
 		}
 	}
-	if len(added)+len(removed) == 0 {
+	if len(changed) == 0 {
 		return nil
 	}
-	labels, err := d.cat.labelsFor(req.Context(), tx, append(added, removed...))
+	slices.SortFunc(changed, func(a, b domain.EntityRef) int {
+		if a.Type != b.Type {
+			return cmp.Compare(a.Type, b.Type)
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+	labels, err := d.cat.labelsFor(req.Context(), tx, changed)
 	if err != nil {
 		return err
 	}
 	var changes []domain.FieldChange
-	for _, ref := range removed {
-		for _, id := range current[ref] {
-			if err := repo.Delete(id); err != nil {
-				return err
+	for _, ref := range changed {
+		if ids, remove := current[ref]; remove {
+			for _, id := range ids {
+				if err := repo.Delete(id); err != nil {
+					return err
+				}
 			}
+			changes = append(changes, domain.FieldChange{Field: softwareLinkField(ref.Type), Old: labelOrFallback(labels, ref.Type, ref.ID)})
+			continue
 		}
-		changes = append(changes, domain.FieldChange{Field: softwareLinkField(ref.Type), Old: labelOrFallback(labels, ref.Type, ref.ID)})
-	}
-	for _, ref := range added {
 		label, ok := labels[fmt.Sprintf("%s:%d", ref.Type, ref.ID)]
 		if !ok {
 			return &store.ConstraintError{Reason: "A selected " + ref.Type + " no longer exists. Review the remaining choices."}

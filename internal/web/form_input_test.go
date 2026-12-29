@@ -60,7 +60,8 @@ func TestCSVInvalidNumericInputAbortsWholeBatch(t *testing.T) {
 	for _, field := range []string{"rack_id", "rack_position", "u_height"} {
 		t.Run(field, func(t *testing.T) {
 			rs, deps := hostResourceForTest(t)
-			id, err := rs.createEntity(deps, domain.Host{Name: "original", Type: "physical"}, nil, "seed")
+			seed, err := rs.createEntityResult(nil, deps, domain.Host{Name: "original", Type: "physical"}, nil, "seed")
+			id := seed.ID
 			if err != nil {
 				t.Fatal(err)
 			}

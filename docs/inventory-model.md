@@ -49,14 +49,17 @@ service dependency. The release and its links are saved together.
 
 On longer lists, type part of a name and choose **Filter choices**. Checked
 items stay visible. Filtering keeps your draft without saving. Use Tab to move
-and Space to check or uncheck choices. This also works without JavaScript.
+and Space to check or uncheck choices. Enter filters in search and saves in
+the record fields. Without JavaScript, Enter applies a changed search first
+and keeps your draft. Choose **Create** or **Save** to save it directly.
 
 To remove an installation or dependency, edit the release and uncheck it.
 This removes all copies of that specific link. Other kinds and directions
 remain visible in **Connections** and do not count toward usage. For example,
 *Postgres runs on Cluster* is a separate link. To correct it, first select
 Cluster under **Used by** and save, then remove the old link in **Relationships**.
-Changes made through the form appear in the release history. Viewers can read
+Changes made through the form appear in the release history. A change to
+links alone sends no webhook, just as on the Relationships page. Viewers can read
 usage and connections. Only editors and administrators can save changes.
 
 Editing the version changes the label for every linked record. To upgrade just

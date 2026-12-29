@@ -37,7 +37,7 @@ func TestSoftwareFormLinks(t *testing.T) {
 	}
 	post("/software", url.Values{"name": {"SQL"}, "software_links": {""}, "host_ids": {"1", "2", "1"}, "service_ids": {"1", "2"}})
 	initial := links()
-	if len(initial) != 4 {
+	if len(initial) != 4 || initial[0].ToID != 1 || initial[1].ToID != 2 || initial[2].FromType != "service" || initial[2].FromID != 1 || initial[3].FromID != 2 {
 		t.Fatalf("created links: %+v", initial)
 	}
 	var kept []domain.Relationship
@@ -94,7 +94,7 @@ func TestSoftwareFormLinks(t *testing.T) {
 	if err != nil || len(history) < 2 || len(history[0].Changes) != 2 || history[0].Changes[0].Old == "" {
 		t.Fatalf("history: %+v %v", history, err)
 	}
-	if rec := postForm(t, h, "/software/1", f); !strings.Contains(rec.Body.String(), "changed") {
+	if rec := postForm(t, h, "/software/1", f); !strings.Contains(rec.Body.String(), "changed") || !strings.Contains(rec.Body.String(), `href="/software/1/edit">Open the current record`) {
 		t.Fatal("stale form accepted")
 	}
 	post("/software/1", url.Values{"name": {"legacy"}})
@@ -114,6 +114,12 @@ func TestSoftwareFormRollback(t *testing.T) {
 	h, db := newTestServerDB(t)
 	if _, err := store.NewHostRepo(db).Create(domain.Host{Name: "Alpha", Type: "vm"}); err != nil {
 		t.Fatal(err)
+	}
+	for _, field := range []string{"host_ids", "service_ids"} {
+		resp := postForm(t, h, "/software", url.Values{"name": {"Engine"}, field: {"1"}})
+		if resp.Code == 303 || !strings.Contains(resp.Body.String(), "Missing software link state") {
+			t.Errorf("accepted %s without link state", field)
+		}
 	}
 	f := url.Values{"name": {"Engine"}, "software_links": {""}, "host_ids": {"1"}, "service_ids": {"99"}}
 	rec := postForm(t, h, "/software", f)

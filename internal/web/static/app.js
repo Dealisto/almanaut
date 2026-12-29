@@ -17,6 +17,19 @@
     if (message && !window.confirm(message)) event.preventDefault();
   });
   document.documentElement.classList.add("js");
+  const linkSearch = document.querySelector('input[name="link_search"]');
+  if (linkSearch) {
+    // With focus information, Enter can always save the record outside search.
+    const {form} = linkSearch;
+    const implicit = form.elements.implicit_links;
+    implicit.removeAttribute("name");
+    implicit.formNoValidate = false;
+    linkSearch.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.isComposing || event.defaultPrevented) return;
+      event.preventDefault();
+      form.requestSubmit(form.elements.filter_links);
+    });
+  }
   const localTimes = document.querySelectorAll("time.automation-time");
   if (localTimes.length) {
     const format = new Intl.DateTimeFormat(undefined, {

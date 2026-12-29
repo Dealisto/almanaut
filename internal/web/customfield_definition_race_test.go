@@ -14,7 +14,8 @@ func TestEntitySaveRejectsCustomFieldDefinitionsChangedAfterParsing(t *testing.T
 		t.Run(change, func(t *testing.T) {
 			rs, deps, dispatcher := canonicalHostResource(t)
 			original := domain.Host{Name: "Original", Type: "physical"}
-			id, err := rs.createEntity(deps, original, nil, "alice")
+			seed, err := rs.createEntityResult(nil, deps, original, nil, "alice")
+			id := seed.ID
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -41,7 +42,7 @@ func TestEntitySaveRejectsCustomFieldDefinitionsChangedAfterParsing(t *testing.T
 				t.Fatal(err)
 			}
 			original.ID, original.Name = id, "Must not commit"
-			err = rs.updateEntity(deps, original, values, "alice")
+			_, err = rs.updateEntityResult(nil, deps, original, values, "alice")
 			var constraint *store.ConstraintError
 			if !errors.As(err, &constraint) {
 				t.Fatalf("stale definition accepted: error=%v", err)

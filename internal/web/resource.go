@@ -323,14 +323,6 @@ func (rs resource[T]) createEntityTx(tx *sql.Tx, d handlerDeps, item T, cf map[i
 	return id, nil
 }
 
-// createEntity inserts item, sets its custom field values, and records a create
-// in the changelog, atomically, then dispatches the webhook event after commit.
-// cf may be nil.
-func (rs resource[T]) createEntity(d handlerDeps, item T, cf map[int64]string, actor string) (int64, error) {
-	item, err := rs.createEntityResult(nil, d, item, cf, actor)
-	return rs.id(item), err
-}
-
 // createEntityResult captures the response entity before commit so a failed
 // reload rolls back the write and never publishes an event for it.
 func (rs resource[T]) createEntityResult(req *http.Request, d handlerDeps, item T, cf map[int64]string, actor string) (T, error) {
@@ -429,14 +421,6 @@ func recordRelatedUpdates[T validatable](tx *sql.Tx, rs resource[T], before []T)
 	}
 }
 
-// updateEntity overwrites the row identified by rs.id(item), sets its custom
-// field values, and records the typed-field diff, atomically, then dispatches
-// the webhook event (if any) after commit. cf may be nil.
-func (rs resource[T]) updateEntity(d handlerDeps, item T, cf map[int64]string, actor string) error {
-	_, err := rs.updateEntityResult(nil, d, item, cf, actor)
-	return err
-}
-
 // updateEntityResult returns the stored entity, including its derived fields,
 // from the same transaction that records the update.
 func (rs resource[T]) updateEntityResult(req *http.Request, d handlerDeps, item T, cf map[int64]string, actor string) (T, error) {
@@ -533,7 +517,7 @@ func (rs resource[T]) create(d handlerDeps) http.HandlerFunc {
 			rs.renderCreateDraft(w, req, d, item, err.Error())
 			return
 		}
-		if rs.formOptions != nil && req.PostForm.Has("filter_links") {
+		if rs.formOptions != nil && filterLinkChoices(req) {
 			rs.renderCreateDraft(w, req, d, item, "")
 			return
 		}
@@ -590,7 +574,7 @@ func (rs resource[T]) update(d handlerDeps) http.HandlerFunc {
 			rs.renderUpdateDraft(w, req, d, id, item, err.Error())
 			return
 		}
-		if rs.formOptions != nil && req.PostForm.Has("filter_links") {
+		if rs.formOptions != nil && filterLinkChoices(req) {
 			rs.renderUpdateDraft(w, req, d, id, item, "")
 			return
 		}

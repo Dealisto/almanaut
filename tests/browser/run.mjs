@@ -1027,7 +1027,35 @@ try {
   await submitForm("form.stack", {});
   results.push({name: "editing software without scripts removes only the unchecked host", passed:
     await evaluate(`document.querySelector('a[href="${usage}"]').textContent === "0 hosts, 1 service"`)});
-  await client.send("Emulation.setScriptExecutionDisabled", {value: false}, sessionId);
+  async function softwareEnter(field, value) {
+    await evaluate(`(() => {
+      const input = document.querySelector('form.stack input[name="${field}"]');
+      input.value = ${JSON.stringify(value)};
+      input.focus();
+    })()`);
+    await client.send("Input.dispatchKeyEvent", {type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r"}, sessionId);
+    await client.send("Input.dispatchKeyEvent", {type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13}, sessionId);
+  }
+  const editRelease = usage.split("#")[0] + "/edit";
+  for (const scripts of [false, true]) {
+    await client.send("Emulation.setScriptExecutionDisabled", {value: !scripts}, sessionId);
+    await navigate(editRelease);
+    await evaluate(`document.querySelector('input[name=version]').value = "unsaved"`);
+    await softwareEnter("link_search", "Consumer 13");
+    await waitForPage(usage.split("#")[0]);
+    results.push({name: "Enter filters software choices and keeps the draft, scripts " + scripts, passed:
+      await evaluate(`document.querySelector('input[name=version]')?.value === "unsaved" &&
+        document.querySelectorAll('input[name=service_ids]:not(:checked)').length === 1 &&
+        document.querySelector('form.stack').textContent.includes("Consumer 13")`)});
+    for (const field of ["name", "version", "subtype"]) {
+      await navigate(editRelease);
+      const value = "Entered " + field + " " + scripts;
+      await softwareEnter(field, value);
+      await waitForPage("/software");
+      results.push({name: "Enter saves software " + field + ", scripts " + scripts, passed:
+        await evaluate(`document.querySelector("tbody")?.textContent.includes(${JSON.stringify(value)})`)});
+    }
+  }
   const password = randomUUID();
   const authDir = await mkdtemp(join(temporary, "automations-"));
   const authServer = child(binary, [authDir], {...process.env, ALMANAUT_BROWSER_PASSWORD: password});

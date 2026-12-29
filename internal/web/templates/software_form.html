@@ -6,6 +6,7 @@
   </div>
 </div>
 {{if .Error}}<div class="error" role="alert" tabindex="-1">{{.Error}}</div>{{end}}
+{{if .Extras.Stale}}<p role="alert"><a href="{{listFormURL "/software" (printf "%s/edit" .Action)}}">Open the current record in a fresh edit form</a></p>{{end}}
 <form class="stack" method="post" action="{{.Action}}">
 {{ csrfField }}
 <input type="hidden" name="return_to" value="{{.ReturnURL}}">
@@ -20,11 +21,14 @@
   </datalist>
   <p class="muted">Use one record per version. Leave the version empty if you do not know it.</p>
   <input type="hidden" name="software_links" value="{{.Extras.Snapshot}}">
-  {{if .Extras.Searchable}}
+  {{if or .Extras.Searchable .Extras.Filtered}}
+  <input type="hidden" name="applied_search" value="{{.Extras.Search}}">
+  <button type="submit" name="implicit_links" value="1" hidden formnovalidate>Continue</button>
   <div class="software-search" id="link-search">
     <label>Search hosts and services<input type="search" name="link_search" value="{{.Extras.Search}}"></label>
     <button class="btn" type="submit" name="filter_links" value="1" formaction="{{.Action}}#link-search" formnovalidate>Filter choices</button>
   </div>
+  {{if .Extras.Filtered}}<p role="status">Choices filtered. Your draft has not been saved. Choose {{.SubmitLabel}} to save it.</p>{{end}}
   <p class="muted">Filtering keeps checked choices visible. Clear the search and filter again to show all.</p>
   {{end}}
   {{range $group := .Extras.Groups}}
