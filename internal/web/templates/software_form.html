@@ -10,15 +10,15 @@
 {{ csrfField }}
 <input type="hidden" name="return_to" value="{{.ReturnURL}}">
   <label>Name<input name="name" value="{{.Item.Name}}" required></label>
-  <label>Version<input name="version" value="{{.Item.Version}}" placeholder="18.0"></label>
-  <label>Subtype<input name="subtype" list="software-subtypes" value="{{.Item.Subtype}}" placeholder="Choose or type a subtype"></label>
+  <label>Version<input name="version" value="{{.Item.Version}}" placeholder="For example, 18.0"></label>
+  <label>Subtype<input name="subtype" list="software-subtypes" value="{{.Item.Subtype}}" placeholder="For example, Database"></label>
   <datalist id="software-subtypes">
     <option value="Database"></option>
     <option value="Key-value store"></option>
     <option value="Runtime"></option>
     <option value="Web server"></option>
   </datalist>
-  <p class="muted">Use one record per version. After saving, use Relationships to link it to hosts and services.</p>
+  <p class="muted">Use one record per version. Leave the version empty if you do not know it. After saving, use Relationships: the software <strong>runs on</strong> a host, and a service <strong>depends on</strong> the software.</p>
   <label>Notes<textarea name="notes">{{.Item.Notes}}</textarea></label>
   {{template "customFieldsForm" .Extras.customFields}}
   <div class="actions">
