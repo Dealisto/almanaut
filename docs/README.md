@@ -8,6 +8,7 @@ The `:dev` container follows `master`. [Upgrade from 1.2.1](installation.md#upgr
 | Page | What's in it |
 |---|---|
 | [Installation](installation.md) | Docker, Compose, prebuilt binaries, from source, first login, sample data |
+| [Document service dependencies](service-dependencies.md) | Find out which services a host reboot will affect using the sample inventory |
 | [Automations](automations.md) | Track scheduled jobs, review outcomes and manage private script copies |
 | [External backup jobs](backup-jobs.md) | Report job outcomes and monitor expected successful runs |
 | [SNMP and LLDP](snmp.md) | Configure read-only collection and review inventory changes |
