@@ -157,9 +157,9 @@ duplicate records. Network-scan imports retain their existing workflow.
 Mount the Docker socket read-only into the container:
 
 ```bash
-docker run --rm -p 8080:8080 -v almanaut-data:/data \
+docker run --rm -p 127.0.0.1:8080:8080 -v almanaut-data:/data \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
-  ghcr.io/dealisto/almanaut:1.3.0
+  ghcr.io/dealisto/almanaut:1.4.0
 ```
 
 (Override a non-standard socket path with `ALMANAUT_DOCKER_SOCKET`.)

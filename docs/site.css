@@ -106,7 +106,7 @@ pre {
   user-select: all;
 }
 .pair { margin-top: 2rem }
-.pair .preview img { aspect-ratio: 1.12; object-fit: cover; object-position: top }
+.pair .preview img { aspect-ratio: 1.12; object-fit: contain; background: var(--wash) }
 .pair p { margin-bottom: .7rem }
 .choice { background: var(--wash) }
 .comparison { max-width: 1010px; margin: auto; padding-bottom: 0 }

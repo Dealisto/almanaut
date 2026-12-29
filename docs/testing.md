@@ -255,7 +255,7 @@ go test ./internal/web -run '^$' -bench '^BenchmarkCatalogOptions$' -benchmem
 ```
 
 This measures option construction, excluding HTML/browser rendering. It still
-returns every option. Tests compare labels and order for all 17 types with an
+returns every option. Tests compare labels and order for all 21 types with an
 independent oracle based on the original repository reads, including tied values
 and composite labels. Store tests cover snapshot consistency, cancellation and
 errors.

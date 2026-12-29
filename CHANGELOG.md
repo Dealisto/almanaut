@@ -10,13 +10,23 @@ details are listed there.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-29
+
 ### Added
 
 - Track software releases with optional versions and custom subtypes. Choose
   multiple hosts and services on the software form, search long lists and
   follow usage counts to Connections. The release history records changes
   to these links. Software is searchable and available through the JSON API,
-  CSV import and YAML inventory format 6.
+  CSV import and YAML inventory format 6. [Issue #159](https://github.com/Dealisto/almanaut/issues/159)
+- Follow the [sample dependency walkthrough](docs/service-dependencies.md)
+  and explore the new website with screenshots from the sample inventory.
+
+### Upgrading
+
+[Back up before upgrading from 1.3.0](docs/installation.md#upgrading-from-130).
+Migration 0069 runs on first start. Formats 1 through 5 still import.
+To go back, restore the pre-upgrade database with the 1.3.0 binary or image.
 
 ## [1.3.0] - 2026-12-15
 
@@ -668,7 +678,8 @@ capabilities that make up v1.0.
 - Versioned releases: pushing a `v*` tag publishes prebuilt binaries with
   checksums (goreleaser) and container tags `:X.Y.Z`, `:X.Y`, and `:latest`.
 
-[Unreleased]: https://github.com/Dealisto/almanaut/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/Dealisto/almanaut/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/Dealisto/almanaut/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Dealisto/almanaut/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/Dealisto/almanaut/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Dealisto/almanaut/compare/v1.1.1...v1.2.0

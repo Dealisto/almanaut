@@ -2,9 +2,9 @@
 
 # The inventory model
 
-Inventory entities share search, tags,
+All 21 inventory types share search, tags,
 relationships, change history, journal, custom fields, attachments, the
-[JSON API](api.md), and [CSV import](export-import.md#additive-csv-import).
+[JSON API](api.md), and [CSV import](export-import.md#preview-and-apply-csv-changes).
 Every list page can also be [filtered, sorted, saved as a view, and edited in
 bulk](lists-and-views.md), and the inventory as a whole is audited on the
 [health report](inventory-health.md):
@@ -28,6 +28,8 @@ bulk](lists-and-views.md), and the inventory as a whole is audited on the
 | **IP reservations** | Named reserved ranges within a network |
 | **NICs** | Network cards on a host (onboard or expansion) |
 | **Ports** | Physical network ports on hosts and hardware, and the cables between them |
+| **[Interfaces](#structured-interfaces-and-ip-addresses)** | Logical network interfaces on hosts and hardware |
+| **[IP addresses](#structured-interfaces-and-ip-addresses)** | Explicit IPv4 and IPv6 allocations |
 
 ## Software
 

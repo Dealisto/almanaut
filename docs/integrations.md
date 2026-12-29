@@ -9,7 +9,7 @@ full in [Configuration](configuration.md).
 
 Set `ALMANAUT_NTFY_URL` to an [ntfy](https://ntfy.sh) topic URL and/or
 `ALMANAUT_DISCORD_WEBHOOK_URL` to a Discord
-[incoming-webhook](https://support.discord.com/hc/en-us/articles/228383668)
+[incoming webhook](https://docs.discord.com/developers/resources/webhook)
 URL. Almanaut pushes an alert when a certificate, hardware warranty, or
 subscription renewal falls within `ALMANAUT_NOTIFY_WITHIN_DAYS` (default 30).
 

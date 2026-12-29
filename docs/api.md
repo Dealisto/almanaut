@@ -2,9 +2,9 @@
 
 # JSON API
 
-A read-write JSON API mirrors the inventory for scripts and dashboards.
+The read-write JSON API mirrors the inventory for scripts and dashboards.
 **Reads** (`GET`) accept either a logged-in session cookie or an API token.
-**Writes** (`POST`/`PUT`/`DELETE`) require an API token — a request carrying
+**Inventory writes** (`POST`/`PUT`/`DELETE`) require an API token — a request carrying
 only a session cookie is rejected, so a browser can never trigger a write via
 a plain form post. Any request missing valid credentials gets a plain
 `401 {"error":"…"}` instead of the UI's redirect to `/login`.
@@ -12,10 +12,16 @@ a plain form post. Any request missing valid credentials gets a plain
 ## API tokens
 
 Create a personal token at **API tokens** (`/account/tokens`) while logged in:
-give it a label and a **scope** — `read-write`, `read-only`, or `agent`. A
+give it a label and a **scope** — `read-write`, `read-only`, `agent`, or `automation-report`. A
 request's effective permission is the intersection of the token's scope and
 its owner's [role](authentication.md#roles) (a viewer's token can never write,
 and a read-only token can't write even for an admin).
+
+An **`automation-report`** token lets an editor or administrator submit
+[automation run reports](automation-reporting.md) without granting general
+inventory access. [Timer control](automation-control-host.md) and
+[private script uploads](automations.md#private-script-copies) use their own
+credentials.
 
 An **`agent`**-scoped token is report-only: it authenticates nothing but
 `POST /api/agent/report` (see below) and cannot read the inventory or mutate
@@ -121,7 +127,7 @@ name — `hardware`, not `hardwares` (see [The inventory model](inventory-model.
 for the full set). Field names match the YAML export (snake_case), and request
 bodies use the same shape. Responses are `application/json`.
 
-Request bodies are limited to 32 MiB. Exceeding the limit returns
+Inventory mutation request bodies are limited to 32 MiB. Exceeding the limit returns
 `413 {"error":"request body too large"}`, including chunked uploads.
 Cancellation observed during body ingestion returns a JSON `400` and prevents
 the mutation, including when the body was already buffered. This check does
@@ -143,7 +149,7 @@ Numeric boolean values must equal exactly 0 or 1; decimal and exponent forms
 such as `1.0` and `1e0` remain accepted. Near-one values and tiny nonzero numbers
 are rejected instead of being rounded into booleans.
 
-Every API write is recorded in the same per-entity **change history** as UI
+Each inventory record change is recorded in the same per-entity **change history** as UI
 edits, attributed to the token's owning user — so `GET /history` and each
 entity's Change history show exactly who made a scripted change.
 
@@ -207,7 +213,7 @@ curl -i 'http://localhost:8080/api/hosts?per_page=25&page=1&sort=Name' \
 
 ## API reference
 
-A browsable reference lives at **API docs** (`/api/docs`) — every endpoint and
+A browsable reference lives at **Settings & data → API reference** (`/api/docs`) — every endpoint and
 entity schema, rendered server-side (no external JS). The same information is
 served as a machine-readable [OpenAPI 3](https://spec.openapis.org/oas/v3.0.3)
 document at `/api/openapi.json`, suitable for client generators or import into

@@ -10,10 +10,10 @@ inventory. Every `ALMANAUT_*` variable used below is described in
 ## Docker
 
 ```bash
-docker run --rm -p 8080:8080 -v almanaut-data:/data ghcr.io/dealisto/almanaut:1.3.0
+docker run --rm -p 127.0.0.1:8080:8080 -v almanaut-data:/data ghcr.io/dealisto/almanaut:1.4.0
 ```
 
-Open http://localhost:8080 and log in with the admin credentials printed in
+Open http://127.0.0.1:8080 and log in with the admin credentials printed in
 the container log (see [First login](#first-login)).
 
 Images are published to GHCR automatically: `:dev` tracks `master`, and a
@@ -32,10 +32,10 @@ Drop this into `docker-compose.yml` and run `docker compose up -d`:
 ```yaml
 services:
   almanaut:
-    image: ghcr.io/dealisto/almanaut:1.3.0
+    image: ghcr.io/dealisto/almanaut:1.4.0
     container_name: almanaut
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - almanaut-data:/data
       # Optional Docker discovery socket; requires matching access permissions:
@@ -53,6 +53,8 @@ volumes:
   almanaut-data:
 ```
 
+Compose runs in the background. Use `docker compose logs almanaut` to find
+the initial password and open http://127.0.0.1:8080 on the same machine.
 The image ships its own `HEALTHCHECK`, so `docker compose ps` reports the
 container's health directly.
 
@@ -71,7 +73,7 @@ platform, verify it, and run it:
 
 ```bash
 sha256sum -c checksums.txt --ignore-missing
-tar xzf almanaut_1.3.0_linux_amd64.tar.gz
+tar xzf almanaut_1.4.0_linux_amd64.tar.gz
 ALMANAUT_DATA_DIR=./data ./almanaut
 ```
 
@@ -85,7 +87,32 @@ Release channels at a glance:
 
 See [CHANGELOG.md](../CHANGELOG.md) for what changed in each release.
 
+## Upgrading from 1.3.0
+
+1. **Back up first.** Stop Almanaut and copy the entire data directory or
+   volume to a separate location. Keep the 1.3.0 binary or image, configuration
+   and external secret files. Verify that you can [restore the backup](export-import.md#restore-a-database-backup).
+   A YAML export omits users, attachments and operational data.
+2. Start 1.4.0 with the same data and settings. Migration
+   `0069_software.sql` adds the software table and its index automatically.
+   The list starts empty. Existing relationships stay in place.
+3. Check `/healthz` and `/version`, sign in and verify your hosts, services
+   and connections. Open [Software](inventory-model.md#software) to record
+   a version and link it to the hosts and services that use it.
+
+**To roll back**, stop 1.4.0 and keep its data separate. Restore the saved
+1.3.0 data into an empty directory or volume, restore the original settings
+and start 1.3.0 against that restored copy. Verify login and inventory again.
+Changing the image tag alone leaves the migrated database in place. Changes
+made after the backup will be absent from the restored copy.
+
+Almanaut 1.4.0 writes [YAML format 6](export-import.md#export-format-compatibility)
+and accepts formats 1 through 6. Version 1.3.0 cannot import format 6.
+
 ## Upgrading from 1.2.1
+
+These steps cover the earlier move to 1.3.0. After verifying that upgrade,
+take a fresh backup and follow [Upgrading from 1.3.0](#upgrading-from-130).
 
 1. Before changing the binary or image, stop the old server and copy its data directory, configuration and external secret files. Keep the matching 1.2.1 binary or image. The first 1.3.0 start migrates SQLite automatically. To roll back, stop the new server and restore the saved directory with the old version.
 2. Start 1.3.0 with the existing volume and configuration. Check login, inventory and the dashboard. New YAML exports use format 5. Imports still accept formats 1 through 4. YAML replacement clears operational run history and can require acknowledging protected timer pairings. [Export, import and rollback](export-import.md#export-format-compatibility)
@@ -132,16 +159,16 @@ account:
 ## Try it with sample data
 
 Want to see the app populated before entering your own data? This repo ships a
-small example homelab (three hosts, some services, a network, a certificate, a
-backup, and the relationships between them). Grab
+small example homelab with three hosts, services, a software release,
+a network, a certificate and a backup. Grab
 [`examples/inventory.yaml`](../examples/inventory.yaml), then open **Settings &
 data → Import & export** (`/data`). Under **Replace the inventory**, open
 **Restore from a YAML file**, upload it, tick the confirmation box, and select
 **Import & replace**. After the success message, open **Overview** to explore
 the populated inventory and its relationship graphs.
 
-Since import wipes existing data, only load the sample into a fresh instance
-(or export your real data first).
+Only load the sample into a fresh, disposable instance. Import replaces the
+current inventory and can delete attachments and run history.
 
 ---
 

@@ -12,15 +12,16 @@ In the [sample inventory](../examples/inventory.yaml), Jellyfin runs on
 
 ## Try the lookup without touching a real host
 
-1. Start an **empty, disposable instance** of Almanaut 1.3.0 and
+1. Start an **empty, disposable instance** of Almanaut 1.4.0 and
    [load the sample YAML](installation.md#try-it-with-sample-data).
    **Import replaces the inventory.** Use a fresh data directory or volume.
 2. Open **Hosts**, select **docker01** and open **Connections**. Look for
-   the direct links to Jellyfin, PostgreSQL and the host `pve`.
+   the direct links to Jellyfin, the PostgreSQL service, the PostgreSQL 18.0
+   software record and the host `pve`.
 3. Open **Impact analysis** (`/impact`). Under **If this is down**, select
    the host `pve` and choose **Show impact**. This reads the inventory.
    It won't send a command to the host.
-4. Look for `docker01`, Jellyfin and PostgreSQL. Now select `docker01`
+4. Look for `docker01`, Jellyfin, PostgreSQL and PostgreSQL 18.0. Now select `docker01`
    instead. Both services still appear. The physical host disappears because
    it can keep running when its guest stops.
 

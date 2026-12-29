@@ -25,7 +25,7 @@ of the entities that tripped it:
 | Overlapping networks | Networks occupying the same CIDR block (parent/child subnets excluded) |
 | Stale entities | Entities untouched for longer than the staleness window (see below) |
 
-Administrators can open **Settings → Health rules** (`/health-rules`) to enable
+Administrators can open **Health report → Configure rules** (`/health-rules`) to enable
 or disable individual checks. The dashboard summary and health report use the
 same settings and evaluator. Disabled checks disappear from the report and
 contribute no findings. These settings do not change inventory, scheduled
@@ -79,16 +79,16 @@ included.
 
 ## Checks (`/checks`)
 
-A narrower, time-based view: everything falling due within the **next 30 days**,
-in four lists.
+Open **Needs attention** to review these five groups.
 
+- Failed or late automation runs and silent timer helpers
 - Services with no backup relationship
 - Certificates expiring
 - Hardware warranties expiring
 - Subscription renewals due
 
-The 30-day window here is fixed and is not
-`ALMANAUT_NOTIFY_WITHIN_DAYS` — that variable governs what
+Certificates, warranties and renewals use a fixed 30-day window here.
+`ALMANAUT_NOTIFY_WITHIN_DAYS` governs what
 [expiry notifications](integrations.md#expiry-notifications-ntfy--discord) push
 to ntfy or Discord. Widening the notification window does not widen this page.
 
@@ -103,9 +103,10 @@ So asking about a host returns the services running on it, plus whatever depends
 on those services in turn, and so on outward. It is breadth-first and cycle-safe,
 and the entity you asked about is not itself included in the answer.
 
-This is the inverse of the neighbourhood graph on an entity's detail page: the
-graph shows one hop in every direction, while impact follows one direction for
-as many hops as exist.
+For example, select a [software release](inventory-model.md#software) to see
+the services marked **Used by**. Select a host under **Installed on** to see
+the release and those services. A record’s neighbourhood graph shows direct
+links in both directions.
 
 ---
 
