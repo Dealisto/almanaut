@@ -127,6 +127,14 @@ func (rs resource[T]) prepareEffects(tx *sql.Tx, old, next *T) (mutationEffects,
 
 func (rs resource[T]) singular() string { return rs.sing }
 
+// recordName describes one item in forms and API summaries without changing its type key.
+func (rs resource[T]) recordName() string {
+	if rs.sing == "software" || rs.sing == "hardware" {
+		return rs.sing + " record"
+	}
+	return rs.sing
+}
+
 // existsTx returns store.ErrNotFound unless entity id exists, read on tx so a
 // caller attaching a child row (tag, relationship, journal entry, attachment)
 // can check its parent in the same transaction as the insert. Otherwise a
@@ -231,8 +239,8 @@ func (rs resource[T]) newForm(d handlerDeps) http.HandlerFunc {
 			return
 		}
 		render(w, req, rs.formTmpl, formData[T]{
-			Title:       "New " + rs.sing,
-			Heading:     "New " + rs.sing,
+			Title:       "New " + rs.recordName(),
+			Heading:     "New " + rs.recordName(),
 			Action:      rs.basePath(),
 			ReturnURL:   formListReturnPath(req, rs.basePath()),
 			SubmitLabel: "Create",
@@ -264,7 +272,7 @@ func (rs resource[T]) editForm(d handlerDeps) http.HandlerFunc {
 			return
 		}
 		render(w, req, rs.formTmpl, formData[T]{
-			Title: "Edit " + rs.sing, Heading: "Edit " + rs.sing,
+			Title: "Edit " + rs.recordName(), Heading: "Edit " + rs.recordName(),
 			Action: fmt.Sprintf("%s/%d", rs.basePath(), id), SubmitLabel: "Save",
 			ReturnURL: formListReturnPath(req, rs.basePath()),
 			Item:      item, Extras: withCustomFields(extras, rows),
@@ -556,7 +564,7 @@ func (rs resource[T]) renderCreateDraft(w http.ResponseWriter, req *http.Request
 		return
 	}
 	render(w, req, rs.formTmpl, formData[T]{
-		Title: "New " + rs.sing, Heading: "New " + rs.sing,
+		Title: "New " + rs.recordName(), Heading: "New " + rs.recordName(),
 		Action: rs.basePath(), SubmitLabel: "Create",
 		ReturnURL: formListReturnPath(req, rs.basePath()),
 		Item:      item, Extras: withCustomFields(extras, rows), Error: message,
@@ -621,7 +629,7 @@ func (rs resource[T]) renderUpdateDraft(w http.ResponseWriter, req *http.Request
 		return
 	}
 	render(w, req, rs.formTmpl, formData[T]{
-		Title: "Edit " + rs.sing, Heading: "Edit " + rs.sing,
+		Title: "Edit " + rs.recordName(), Heading: "Edit " + rs.recordName(),
 		Action: fmt.Sprintf("%s/%d", rs.basePath(), id), SubmitLabel: "Save",
 		ReturnURL: formListReturnPath(req, rs.basePath()),
 		Item:      item, Extras: withCustomFields(extras, rows), Error: message,

@@ -253,7 +253,7 @@ func (rs resource[T]) apiResource() apiResourceInfo {
 	t := reflect.TypeOf(zero)
 	return apiResourceInfo{
 		Title:      rs.title,
-		Singular:   rs.sing,
+		Singular:   rs.recordName(),
 		Base:       "/api" + rs.basePath(),
 		SchemaName: t.Name(),
 		Schema:     entitySchema(t),
@@ -406,7 +406,7 @@ func buildOpenAPIDoc(resources []mountable, version string) *openAPIDoc {
 			Get: &oaOperation{
 				Tags: []string{tag}, Summary: "List a page of " + info.Title,
 				Parameters: inventoryParameters(),
-				Responses:  map[string]oaResponse{"200": paginatedArrayResp("A page of "+info.Singular+" objects", info.SchemaName), "400": errorResp("Invalid pagination parameters")},
+				Responses:  map[string]oaResponse{"200": paginatedArrayResp("A page of "+info.Title, info.SchemaName), "400": errorResp("Invalid pagination parameters")},
 			},
 			Post: &oaOperation{
 				Tags: []string{tag}, Summary: "Create a " + info.Singular,

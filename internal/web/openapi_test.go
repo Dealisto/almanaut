@@ -332,3 +332,17 @@ func TestOpenAPIAutomationRuns(t *testing.T) {
 		}
 	}
 }
+
+func TestSoftwareRecordGuidance(t *testing.T) {
+	h := newTestServer(t)
+	for path, want := range map[string]string{
+		"/software/new":     "New software record",
+		"/api/openapi.json": "Create a software record",
+		"/api/docs":         "Create a software record",
+		"/data":             "Includes software versions and their links.",
+	} {
+		if !strings.Contains(getBody(t, h, path), want) {
+			t.Errorf("%s missing %q", path, want)
+		}
+	}
+}
