@@ -1,33 +1,44 @@
-<div align="center">
-
 # Almanaut
 
-**A lightweight, self-hosted homelab inventory & documentation tool.**
-*"NetBox for the rest of us."*
+**Which services will go down if you reboot a host?** Almanaut is a self-hosted
+homelab inventory and documentation tool. Link services to their hosts, networks,
+certificates and backups, then follow those links before making a change.
+
+## Quick start
+
+```bash
+docker run --rm \
+  -p 127.0.0.1:8080:8080 \
+  -v almanaut-data:/data \
+  ghcr.io/dealisto/almanaut:1.4.0
+```
+
+Open http://127.0.0.1:8080 on the same machine. On a fresh volume, sign in as
+`admin` with the password printed once in the container log, then change it.
+The [installation guide](docs/installation.md) covers Docker Compose, prebuilt
+binaries, building from source, first login and sample data.
+
+![Almanaut overview with demo inventory counts, health alerts, services and port connections](docs/screenshots/dashboard.png)
+
+[Trace a service through a VM to its host](docs/service-dependencies.md) ·
+[Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
 [![CI](https://github.com/Dealisto/almanaut/actions/workflows/ci.yml/badge.svg)](https://github.com/Dealisto/almanaut/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Container image](https://img.shields.io/badge/ghcr.io-dealisto%2Falmanaut-2496ed?logo=docker&logoColor=white)](https://github.com/Dealisto/almanaut/pkgs/container/almanaut)
 
-One Go binary · SQLite storage · server-rendered UI · zero client-side JS frameworks
+Almanaut runs as one lightweight Go binary with SQLite storage, a server-rendered
+UI and no client-side JavaScript framework. It also tracks subscriptions and
+includes IP address management (IPAM), expiry alerts, auto-discovery, a JSON API
+and Prometheus metrics.
 
-![Almanaut overview with inventory counts, health alerts, services, and port connections](docs/screenshots/dashboard.png)
-
-</div>
-
-Almanaut keeps track of everything in your homelab — machines, services,
-networks, certificates, backups, subscriptions, and how they all relate — in
-one place, with the operational extras that usually require three more tools:
-IPAM, expiry alerts, auto-discovery, a JSON API, and Prometheus metrics.
-
-It is deliberately small: a single binary, SQLite storage, and a server-rendered
-UI. Export the inventory as YAML, or create and verify a complete database
-snapshot while the server runs; see the [backup guide](docs/export-import.md#complete-backups)
+Export the inventory as YAML, or create and verify a complete database
+snapshot while the server runs. See the [backup guide](docs/export-import.md#complete-backups)
 for scheduled snapshots and the external configuration to preserve separately.
 
-> **Version 1.3.0.** See the [release notes](CHANGELOG.md) for changes since 1.2.1
-> and the [upgrade guide](docs/installation.md#upgrading-from-121) for backup,
-> import compatibility and optional host control.
+> **Upgrading to 1.4.0?** Back up your database first. Read the
+> [upgrade guide](docs/installation.md#upgrading-from-130) and
+> [release notes](CHANGELOG.md) before starting the new version.
 
 ## Features
 
@@ -39,7 +50,7 @@ for scheduled snapshots and the external configuration to preserve separately.
   CSV patch previews with stale-change detection.
 - **Backup evidence and health policy** — verified database snapshots, external
   backup run reports and configurable inventory health rules.
-- **20 entity types** — hosts, services, networks, domains, certificates,
+- **21 entity types** — hosts, services, [software](docs/inventory-model.md#software), networks, domains, certificates,
   backups, hardware, subscriptions, accounts, sites, locations, racks,
   contacts, VLANs, IP reservations, NICs, ports, logical interfaces, IP addresses, and automations
 - **Relationships & a neighbourhood graph** on every detail page (a service
@@ -91,7 +102,7 @@ for scheduled snapshots and the external configuration to preserve separately.
   viewer), per-username login throttling, and session-cookie auth
 - **TOTP two-factor authentication** with single-use recovery codes,
   **reverse-proxy SSO**, and an **authentication audit log**
-- **Inventory health report** with fixed audit rules, IPAM conflict detection,
+- **Inventory health report** with configurable audit rules, IPAM conflict detection,
   stale-entity tracking, and **impact analysis**
 - **Filter, sort and save views** per user; paginated lists and search, with
   **bulk actions** on the current list page
@@ -108,27 +119,20 @@ for scheduled snapshots and the external configuration to preserve separately.
 
 Screenshots show the application with a demo inventory.
 
-**Connections** — the record's Connections tab brings physical ports,
-relationships, and a neighbourhood graph together (here, a host with its
-Proxmox service and nightly backup):
+**[Software](docs/inventory-model.md#software)** — keep one record per version.
+Select hosts under **Installed on** and services under **Used by**. In the
+[sample inventory](examples/inventory.yaml), PostgreSQL 18.0 runs on
+`docker01` and the PostgreSQL service depends on it.
 
-![Host Connections tab showing a linked switch port, a service, and a backup](docs/screenshots/graph.png)
+![Editing PostgreSQL 18.0 with docker01 and the PostgreSQL service selected](docs/screenshots/software.png)
+
+**Connections** — open a VM to see its host, services and software together.
+
+![Connections for docker01 with its host pve, Jellyfin and PostgreSQL](docs/screenshots/graph.png)
 
 **Dark mode** — a built-in System / Light / Dark switch; System follows your OS:
 
 ![Almanaut overview in dark mode](docs/screenshots/dashboard-dark.png)
-
-## Quick start
-
-```bash
-docker run --rm -p 8080:8080 -v almanaut-data:/data ghcr.io/dealisto/almanaut:1.3.0
-```
-
-Open http://localhost:8080 and log in with the admin credentials printed in the
-container log. That is the thirty-second version; the
-[installation guide](docs/installation.md) covers Docker Compose, prebuilt
-binaries, building from source, the first-login flow, and loading the sample
-inventory.
 
 ## Documentation
 
@@ -137,11 +141,12 @@ The full documentation lives in [`docs/`](docs/README.md):
 | Page | What's in it |
 |---|---|
 | [Installation](docs/installation.md) | Docker, Compose, prebuilt binaries, from source, first login, sample data |
+| [Automations](docs/automations.md) | Track scheduled jobs, run reports and optional timer control |
 | [External backup jobs](docs/backup-jobs.md) | Report job outcomes and monitor expected successful runs |
 | [SNMP and LLDP](docs/snmp.md) | Configure read-only collection and review inventory changes |
 | [Configuration](docs/configuration.md) | Every environment variable, secrets from files, reverse proxy & TLS, the security model |
 | [Authentication & access control](docs/authentication.md) | Roles, sessions, login throttling, lockout recovery, TOTP 2FA, reverse-proxy SSO, the audit log |
-| [The inventory model](docs/inventory-model.md) | Catalog entity types, sites/locations/racks, NICs & ports, IPAM, custom fields, attachments, history |
+| [The inventory model](docs/inventory-model.md) | Software versions, sites/locations/racks, NICs & ports, IPAM, custom fields, attachments, history |
 | [Lists, saved views & bulk editing](docs/lists-and-views.md) | Filtering and sorting, saved views, bulk actions on list pages |
 | [Inventory health](docs/inventory-health.md) | The health report and its audit rules, stale entities, the checks page, impact analysis |
 | [Auto-discovery](docs/discovery.md) | Docker / Podman containers, network scan, Proxmox VE, XCP-ng via Xen Orchestra |
@@ -149,7 +154,7 @@ The full documentation lives in [`docs/`](docs/README.md):
 | [Inventory agent](docs/agent.md) | Installing `almanaut-agent`, what it reports, conflicts and duplicates |
 | [Background jobs](docs/background-jobs.md) | The scheduled-tasks page, liveness checks, certificate probing, scheduled discovery |
 | [Notifications & integrations](docs/integrations.md) | ntfy & Discord expiry alerts, outbound webhooks, Uptime Kuma sync |
-| [Export & import](docs/export-import.md) | Whole-inventory YAML round-trip, additive CSV import |
+| [Export & import](docs/export-import.md) | Whole-inventory YAML round-trip, CSV patch and replacement previews |
 | [JSON API](docs/api.md) | Tokens and scopes, endpoints, the OpenAPI 3 spec |
 | [Monitoring](docs/monitoring.md) | Prometheus metrics, `/healthz`, `/version` |
 | [Testing](docs/testing.md) | Go checks, Chromium browser regressions, release validation |

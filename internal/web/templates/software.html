@@ -1,0 +1,46 @@
+{{define "content"}}
+<div class="page-header">
+  <div class="ph-titles">
+    <span class="ph-eyebrow">Inventory</span>
+    <h1>Software</h1>
+  </div>
+  <div class="ph-actions">
+    {{if canWrite}}<a class="btn btn-primary" href="{{listFormURL .Controls.BasePath (printf "%s/new" .Controls.BasePath)}}">+ New software record</a>{{end}}
+  </div>
+</div>
+{{template "listcontrols" .Controls}}
+{{template "pagination" .Controls.Pagination}}
+{{if .Items}}
+{{template "bulkactions" .Controls}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col" class="bulk-col"><span class="sr-only">Selection</span>{{if canWrite}}<input type="checkbox" class="js-only" data-select-all aria-label="Select all rows on this page">{{end}}</th><th scope="col">Name</th><th scope="col">Version</th><th scope="col">Subtype</th><th scope="col">Usage</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+  <tbody>
+  {{range .Items}}
+    <tr><td class="bulk-col">{{if canWrite}}<input type="checkbox" name="ids" value="{{.ID}}" form="bulkform" aria-label="Select {{.Label}}">{{end}}</td>
+      <td><a href="{{listRecordURL $.Controls.BasePath .ID}}">{{.Name}}</a></td>
+      <td>{{.Version}}</td>
+      <td>{{.Subtype}}</td>
+      <td><a href="{{listRecordURL $.Controls.BasePath .ID}}#connections">{{index $.Usage .ID}}</a></td>
+      <td>
+        {{if canWrite}}
+        <details class="row-menu"><summary>Actions</summary>
+        <a class="btn" href="{{listFormURL $.Controls.BasePath (printf "%s/%d/edit" $.Controls.BasePath .ID)}}">Edit</a>
+        <form class="form-inline" method="post" action="/software/{{.ID}}/delete"
+              data-confirm="Delete this software record?">
+          {{ csrfField }}
+          <button class="btn btn-danger" type="submit">Delete</button>
+        </form>
+        </details>
+        {{end}}
+      </td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<div class="table-wrap"><div class="empty">{{if gt .Controls.Pagination.Total 0}}{{template "listpageempty" .Controls.Pagination}}{{else if .Controls.Active}}{{icon "search"}}<strong>No matching records.</strong><p>Try a different search or clear your filters.</p><a class="btn" href="{{.Controls.BasePath}}">Clear filters</a>{{else}}{{icon "box"}}<strong>No software records yet.</strong><p>Add a release and choose the hosts and services that use it.</p>{{if canWrite}}<a class="btn" href="{{listFormURL .Controls.BasePath (printf "%s/new" .Controls.BasePath)}}">Add a record</a>{{end}}{{end}}</div></div>
+{{end}}
+{{template "pagination" .Controls.Pagination}}
+{{end}}

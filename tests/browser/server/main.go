@@ -45,6 +45,7 @@ func run() error {
 	if err := store.Import(db, store.Snapshot{
 		Version:      1,
 		Hosts:        []domain.Host{{ID: 1, Name: name, Type: "physical", RackID: 1, RackPosition: 1, UHeight: 2}},
+		Software:     []domain.Software{{ID: 1, Name: name, Version: "18.0", Subtype: "Database"}},
 		Services:     []domain.Service{{ID: 1, Name: name, Kind: "native"}},
 		Networks:     []domain.Network{{ID: 1, Name: name, CIDR: "192.0.2.0/24"}},
 		Domains:      []domain.Domain{{ID: 1, FQDN: "browser.example.test"}},

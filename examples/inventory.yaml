@@ -1,8 +1,7 @@
 # Sample almanaut inventory — a small, coherent homelab you can import to see
-# the app populated. Import from the UI at Data → Import (this REPLACES all
-# current data). Format matches `GET /export`; ids are referenced by the
-# relationships below, so keep them stable if you edit.
-version: 5
+# the app populated. Use Settings & data → Import & export on a fresh instance.
+# YAML import replaces the inventory. Keep IDs stable for the links below.
+version: 6
 
 host_types:
   - name: physical
@@ -69,6 +68,13 @@ services:
     category: Database
     notes: ""
 
+software:
+  - id: 1
+    name: PostgreSQL
+    version: "18.0"
+    subtype: Database
+    notes: Installed in the database container
+
 vlans:
   - id: 1
     name: LAN
@@ -93,7 +99,7 @@ certificates:
   - id: 1
     subject: "*.home.lan"
     issuer: Let's Encrypt
-    expires_on: "2026-10-01"
+    expires_on: "2027-01-15"
     auto_renew: true
     notes: Wildcard cert served by NPM
 
@@ -102,7 +108,7 @@ backups:
     source: PostgreSQL
     destination: nas:/mnt/pool/backups/pg
     frequency: daily
-    last_run: "2026-07-01"
+    last_run: "2026-12-28"
     notes: pg_dump via cron
 
 hardware:
@@ -117,6 +123,16 @@ hardware:
     warranty_end: "2027-03-15"
     status: active
     notes: ""
+  - id: 2
+    name: core-switch
+    kind: switch
+    status: active
+
+ports:
+  - {id: 1, owner_type: host, owner_id: 1, name: eno1, peer_port_id: 2}
+  - {id: 2, owner_type: hardware, owner_id: 2, name: Port 1, peer_port_id: 1}
+  - {id: 3, owner_type: host, owner_id: 3, name: eth0, peer_port_id: 4}
+  - {id: 4, owner_type: hardware, owner_id: 2, name: Port 2, peer_port_id: 3}
 
 subscriptions:
   - id: 1
@@ -126,7 +142,7 @@ subscriptions:
     amount: "4.51"
     currency: EUR
     billing_cycle: monthly
-    renewal_date: "2026-08-01"
+    renewal_date: "2027-08-01"
     auto_renew: true
     status: active
     notes: Offsite backup target
@@ -187,5 +203,17 @@ relationships:
     to_type: network
     to_id: 1
     kind: connected to     # pve connected to the LAN
+  - id: 8
+    from_type: software
+    from_id: 1
+    to_type: host
+    to_id: 2
+    kind: runs on          # Installed on docker01
+  - id: 9
+    from_type: service
+    from_id: 3
+    to_type: software
+    to_id: 1
+    kind: depends on       # Used by the PostgreSQL service
 
 tags: []

@@ -44,6 +44,11 @@ func metricsHandler(repos entityRepos, rels *store.RelationshipRepo) http.Handle
 			serverError(w, req, err)
 			return
 		}
+		softwareCount, err := repos.software.Count()
+		if err != nil {
+			serverError(w, req, err)
+			return
+		}
 		automationCount, err := repos.automations.Count()
 		if err != nil {
 			serverError(w, req, err)
@@ -139,6 +144,7 @@ func metricsHandler(repos entityRepos, rels *store.RelationshipRepo) http.Handle
 		}{
 			{"host", len(hosts)},
 			{"service", len(services)},
+			{"software", softwareCount},
 			{"network", len(networks)},
 			{"domain", len(domains)},
 			{"certificate", len(certs)},

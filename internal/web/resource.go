@@ -40,6 +40,7 @@ type listData[T any] struct {
 	Title    string
 	Items    []T
 	Controls listControls
+	Usage    map[int64]string
 }
 
 type formData[T any] struct {
@@ -103,6 +104,11 @@ type resource[T validatable] struct {
 	loadExtras   func() (map[string]any, error) // fallible form lookups, preferred when set
 	extras       func() map[string]any          // form selects (Types, Kinds…); may be nil
 
+	// Optional HTML-only lookups and link writes. JSON and CSV keep record-only semantics.
+	listUsage     func(*sql.Tx, []int64) (map[int64]string, error)
+	formOptions   func(*http.Request, handlerDeps, int64) (map[string]any, error)
+	saveFormLinks func(*http.Request, *sql.Tx, handlerDeps, T) error
+
 	// restoreDraft fills omitted fields when a failed edit is redisplayed.
 	// Explicitly submitted values must remain in the draft.
 	restoreDraft func(current T, draft *T)
@@ -120,6 +126,14 @@ func (rs resource[T]) prepareEffects(tx *sql.Tx, old, next *T) (mutationEffects,
 }
 
 func (rs resource[T]) singular() string { return rs.sing }
+
+// recordName describes one item in forms and API summaries without changing its type key.
+func (rs resource[T]) recordName() string {
+	if rs.sing == "software" || rs.sing == "hardware" {
+		return rs.sing + " record"
+	}
+	return rs.sing
+}
 
 // existsTx returns store.ErrNotFound unless entity id exists, read on tx so a
 // caller attaching a child row (tag, relationship, journal entry, attachment)
@@ -139,6 +153,13 @@ func (rs resource[T]) labelTx(tx *sql.Tx, id int64) (string, error) {
 		return "", err
 	}
 	return entityOptionOf(rs.sing, id, rs.label(item)).Label, nil
+}
+
+func (rs resource[T]) formDataExtras(req *http.Request, d handlerDeps, id int64) (map[string]any, error) {
+	if rs.formOptions != nil {
+		return rs.formOptions(req, d, id)
+	}
+	return rs.extraData()
 }
 
 func (rs resource[T]) extraData() (map[string]any, error) {
@@ -201,7 +222,7 @@ func (rs resource[T]) list(d handlerDeps) http.HandlerFunc {
 			return
 		}
 		page.Controls.Pagination.headers(w)
-		render(w, req, rs.listTmpl, listData[T]{Title: rs.title, Items: page.Items, Controls: page.Controls})
+		render(w, req, rs.listTmpl, listData[T]{Title: rs.title, Items: page.Items, Controls: page.Controls, Usage: page.Usage})
 	}
 }
 
@@ -212,14 +233,14 @@ func (rs resource[T]) newForm(d handlerDeps) http.HandlerFunc {
 			serverError(w, req, err)
 			return
 		}
-		extras, err := rs.extraData()
+		extras, err := rs.formDataExtras(req, d, 0)
 		if err != nil {
 			serverError(w, req, err)
 			return
 		}
 		render(w, req, rs.formTmpl, formData[T]{
-			Title:       "New " + rs.sing,
-			Heading:     "New " + rs.sing,
+			Title:       "New " + rs.recordName(),
+			Heading:     "New " + rs.recordName(),
 			Action:      rs.basePath(),
 			ReturnURL:   formListReturnPath(req, rs.basePath()),
 			SubmitLabel: "Create",
@@ -245,13 +266,13 @@ func (rs resource[T]) editForm(d handlerDeps) http.HandlerFunc {
 			serverError(w, req, err)
 			return
 		}
-		extras, err := rs.extraData()
+		extras, err := rs.formDataExtras(req, d, id)
 		if err != nil {
 			serverError(w, req, err)
 			return
 		}
 		render(w, req, rs.formTmpl, formData[T]{
-			Title: "Edit " + rs.sing, Heading: "Edit " + rs.sing,
+			Title: "Edit " + rs.recordName(), Heading: "Edit " + rs.recordName(),
 			Action: fmt.Sprintf("%s/%d", rs.basePath(), id), SubmitLabel: "Save",
 			ReturnURL: formListReturnPath(req, rs.basePath()),
 			Item:      item, Extras: withCustomFields(extras, rows),
@@ -310,17 +331,9 @@ func (rs resource[T]) createEntityTx(tx *sql.Tx, d handlerDeps, item T, cf map[i
 	return id, nil
 }
 
-// createEntity inserts item, sets its custom field values, and records a create
-// in the changelog, atomically, then dispatches the webhook event after commit.
-// cf may be nil.
-func (rs resource[T]) createEntity(d handlerDeps, item T, cf map[int64]string, actor string) (int64, error) {
-	item, err := rs.createEntityResult(d, item, cf, actor)
-	return rs.id(item), err
-}
-
 // createEntityResult captures the response entity before commit so a failed
 // reload rolls back the write and never publishes an event for it.
-func (rs resource[T]) createEntityResult(d handlerDeps, item T, cf map[int64]string, actor string) (T, error) {
+func (rs resource[T]) createEntityResult(req *http.Request, d handlerDeps, item T, cf map[int64]string, actor string) (T, error) {
 	var events []webhook.Event
 	err := store.WithTx(d.db, func(tx *sql.Tx) error {
 		id, err := rs.createEntityTx(tx, d, item, cf, actor, &events)
@@ -328,6 +341,9 @@ func (rs resource[T]) createEntityResult(d handlerDeps, item T, cf map[int64]str
 			return err
 		}
 		item, err = rs.repo.GetTx(tx, id)
+		if err == nil && req != nil && rs.saveFormLinks != nil {
+			return rs.saveFormLinks(req, tx, d, item)
+		}
 		return err
 	})
 	if err != nil {
@@ -413,17 +429,9 @@ func recordRelatedUpdates[T validatable](tx *sql.Tx, rs resource[T], before []T)
 	}
 }
 
-// updateEntity overwrites the row identified by rs.id(item), sets its custom
-// field values, and records the typed-field diff, atomically, then dispatches
-// the webhook event (if any) after commit. cf may be nil.
-func (rs resource[T]) updateEntity(d handlerDeps, item T, cf map[int64]string, actor string) error {
-	_, err := rs.updateEntityResult(d, item, cf, actor)
-	return err
-}
-
 // updateEntityResult returns the stored entity, including its derived fields,
 // from the same transaction that records the update.
-func (rs resource[T]) updateEntityResult(d handlerDeps, item T, cf map[int64]string, actor string) (T, error) {
+func (rs resource[T]) updateEntityResult(req *http.Request, d handlerDeps, item T, cf map[int64]string, actor string) (T, error) {
 	var events []webhook.Event
 	err := store.WithTx(d.db, func(tx *sql.Tx) error {
 		if err := rs.updateEntityTx(tx, d, item, cf, actor, &events); err != nil {
@@ -431,6 +439,9 @@ func (rs resource[T]) updateEntityResult(d handlerDeps, item T, cf map[int64]str
 		}
 		var err error
 		item, err = rs.repo.GetTx(tx, rs.id(item))
+		if err == nil && req != nil && rs.saveFormLinks != nil {
+			return rs.saveFormLinks(req, tx, d, item)
+		}
 		return err
 	})
 	if err != nil {
@@ -511,21 +522,25 @@ func (rs resource[T]) create(d handlerDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		item, err := rs.parseInput(req.FormValue, 0)
 		if err != nil {
-			rs.renderCreateError(w, req, d, item, err)
+			rs.renderCreateDraft(w, req, d, item, err.Error())
+			return
+		}
+		if rs.formOptions != nil && filterLinkChoices(req) {
+			rs.renderCreateDraft(w, req, d, item, "")
 			return
 		}
 		if err := item.Validate(); err != nil {
-			rs.renderCreateError(w, req, d, item, err)
+			rs.renderCreateDraft(w, req, d, item, err.Error())
 			return
 		}
 		cf, err := d.parseCustomFields(rs.sing, req.FormValue)
 		if err != nil {
-			rs.renderCreateError(w, req, d, item, err)
+			rs.renderCreateDraft(w, req, d, item, err.Error())
 			return
 		}
-		if _, err := rs.createEntity(d, item, cf, actor(req)); err != nil {
+		if _, err := rs.createEntityResult(req, d, item, cf, actor(req)); err != nil {
 			if c := constraintError(err); c != nil {
-				rs.renderCreateError(w, req, d, item, c)
+				rs.renderCreateDraft(w, req, d, item, c.Error())
 				return
 			}
 			serverError(w, req, err)
@@ -535,24 +550,24 @@ func (rs resource[T]) create(d handlerDeps) http.HandlerFunc {
 	}
 }
 
-// renderCreateError re-renders the create form preserving submitted custom
+// renderCreateDraft re-renders the create form preserving submitted custom
 // field values.
-func (rs resource[T]) renderCreateError(w http.ResponseWriter, req *http.Request, d handlerDeps, item T, cause error) {
+func (rs resource[T]) renderCreateDraft(w http.ResponseWriter, req *http.Request, d handlerDeps, item T, message string) {
 	rows, err := d.customFieldFormRows(rs.sing, 0, req.FormValue)
 	if err != nil {
 		serverError(w, req, err)
 		return
 	}
-	extras, err := rs.extraData()
+	extras, err := rs.formDataExtras(req, d, 0)
 	if err != nil {
 		serverError(w, req, err)
 		return
 	}
 	render(w, req, rs.formTmpl, formData[T]{
-		Title: "New " + rs.sing, Heading: "New " + rs.sing,
+		Title: "New " + rs.recordName(), Heading: "New " + rs.recordName(),
 		Action: rs.basePath(), SubmitLabel: "Create",
 		ReturnURL: formListReturnPath(req, rs.basePath()),
-		Item:      item, Extras: withCustomFields(extras, rows), Error: cause.Error(),
+		Item:      item, Extras: withCustomFields(extras, rows), Error: message,
 	})
 }
 
@@ -564,21 +579,25 @@ func (rs resource[T]) update(d handlerDeps) http.HandlerFunc {
 		}
 		item, err := rs.parseInput(req.FormValue, id)
 		if err != nil {
-			rs.renderUpdateError(w, req, d, id, item, err)
+			rs.renderUpdateDraft(w, req, d, id, item, err.Error())
+			return
+		}
+		if rs.formOptions != nil && filterLinkChoices(req) {
+			rs.renderUpdateDraft(w, req, d, id, item, "")
 			return
 		}
 		if err := item.Validate(); err != nil {
-			rs.renderUpdateError(w, req, d, id, item, err)
+			rs.renderUpdateDraft(w, req, d, id, item, err.Error())
 			return
 		}
 		cf, err := d.parseCustomFields(rs.sing, req.FormValue)
 		if err != nil {
-			rs.renderUpdateError(w, req, d, id, item, err)
+			rs.renderUpdateDraft(w, req, d, id, item, err.Error())
 			return
 		}
-		if err := rs.updateEntity(d, item, cf, actor(req)); err != nil {
+		if _, err := rs.updateEntityResult(req, d, item, cf, actor(req)); err != nil {
 			if c := constraintError(err); c != nil {
-				rs.renderUpdateError(w, req, d, id, item, c)
+				rs.renderUpdateDraft(w, req, d, id, item, c.Error())
 				return
 			}
 			notFoundOrServerError(w, req, rs.sing, err)
@@ -588,9 +607,9 @@ func (rs resource[T]) update(d handlerDeps) http.HandlerFunc {
 	}
 }
 
-// renderUpdateError re-renders the edit form preserving submitted custom field
+// renderUpdateDraft re-renders the edit form preserving submitted custom field
 // values.
-func (rs resource[T]) renderUpdateError(w http.ResponseWriter, req *http.Request, d handlerDeps, id int64, item T, cause error) {
+func (rs resource[T]) renderUpdateDraft(w http.ResponseWriter, req *http.Request, d handlerDeps, id int64, item T, message string) {
 	if rs.restoreDraft != nil {
 		current, err := rs.repo.Get(id)
 		if err != nil {
@@ -604,16 +623,16 @@ func (rs resource[T]) renderUpdateError(w http.ResponseWriter, req *http.Request
 		serverError(w, req, err)
 		return
 	}
-	extras, err := rs.extraData()
+	extras, err := rs.formDataExtras(req, d, id)
 	if err != nil {
 		serverError(w, req, err)
 		return
 	}
 	render(w, req, rs.formTmpl, formData[T]{
-		Title: "Edit " + rs.sing, Heading: "Edit " + rs.sing,
+		Title: "Edit " + rs.recordName(), Heading: "Edit " + rs.recordName(),
 		Action: fmt.Sprintf("%s/%d", rs.basePath(), id), SubmitLabel: "Save",
 		ReturnURL: formListReturnPath(req, rs.basePath()),
-		Item:      item, Extras: withCustomFields(extras, rows), Error: cause.Error(),
+		Item:      item, Extras: withCustomFields(extras, rows), Error: message,
 	})
 }
 
@@ -808,7 +827,7 @@ func (rs resource[T]) createJSON(d handlerDeps) http.HandlerFunc {
 			writeJSONError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		item, err = rs.createEntityResult(d, item, cf, actor(req))
+		item, err = rs.createEntityResult(nil, d, item, cf, actor(req))
 		if err != nil {
 			if c := constraintError(err); c != nil {
 				writeJSONError(w, http.StatusBadRequest, c.Error())
@@ -868,7 +887,7 @@ func (rs resource[T]) updateJSON(d handlerDeps) http.HandlerFunc {
 			writeJSONError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		item, err = rs.updateEntityResult(d, item, cf, actor(req))
+		item, err = rs.updateEntityResult(nil, d, item, cf, actor(req))
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				writeJSONError(w, http.StatusNotFound, rs.sing+" not found")
@@ -997,6 +1016,17 @@ func parseService(get func(string) string, id int64) domain.Service {
 		Category:     get("category"),
 		Notes:        get("notes"),
 		CheckAddress: strings.TrimSpace(get("check_address")),
+	}
+}
+
+// Preserve text verbatim when a CSV patch supplies omitted fields from storage.
+func parseSoftware(get func(string) string, id int64) domain.Software {
+	return domain.Software{
+		ID:      id,
+		Name:    get("name"),
+		Version: get("version"),
+		Subtype: get("subtype"),
+		Notes:   get("notes"),
 	}
 }
 

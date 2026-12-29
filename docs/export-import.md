@@ -151,7 +151,20 @@ or browser restore operation in this workflow.
 
 ## Export format compatibility
 
-Exports use **format version 5** and include automation inventory. Versions 1 through 4 remain importable. Replacing inventory clears automation run evidence, private script copies, upload credentials and per-job alert receipts. The instance remembers previously seen notification destinations. Protected timer pairings and saved pause evidence require administrator recovery before replacement. Full database backups include this private data.
+Exports use **format version 6**. The `software` list stores each release
+with its ID, name, version, subtype and notes. Quote versions such as `"18.0"`
+in hand-written YAML. Host and service links use the existing `relationships`
+list with endpoint type `software`. CSV imports accept `name,version,subtype,notes`
+for new software records. CSV edits change record fields only, so even a
+replacement of those fields preserves relationships. Use the
+[software form](inventory-model.md#software) to change installations and
+service dependencies or YAML to transfer the complete inventory.
+
+Versions 1 through 5 remain importable. Replacing inventory with a file
+without software removes current software records and their links.
+Version 5 introduced automation inventory.
+
+Replacing inventory clears automation run evidence, private script copies, upload credentials and per-job alert receipts. The instance remembers previously seen notification destinations. Protected timer pairings and saved pause evidence require administrator recovery before replacement. Full database backups include this private data.
 
 Version 4 added each host's `agent_protected_fields`,
 structured `network_interfaces` and `ip_addresses`, and each backup's

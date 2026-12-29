@@ -45,6 +45,9 @@ func TestExampleInventoryImportsWithStrictSchema(t *testing.T) {
 	if !reflect.DeepEqual(exported.Networks, sample.Networks) || !reflect.DeepEqual(exported.VLANs, sample.VLANs) {
 		t.Fatal("sample network and VLAN data changed during import/export")
 	}
+	if sample.Version != snapshotVersion || len(sample.Software) == 0 || !reflect.DeepEqual(exported.Software, sample.Software) {
+		t.Fatalf("expected a current sample with software preserved on export: %+v", exported.Software)
+	}
 	if len(sample.Relationships) == 0 || !reflect.DeepEqual(exported.Relationships, sample.Relationships) {
 		t.Fatalf("sample relationships were lost or changed: %+v", exported.Relationships)
 	}

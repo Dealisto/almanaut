@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Almanaut | Self-hosted homelab inventory, documentation and IPAM</title>
+  <meta name="description" content="Document hosts, services, IP addresses and backups in one self-hosted inventory. Trace dependencies before a reboot. Run Almanaut with Docker or a single Go binary.">
+  <link rel="canonical" href="https://dealisto.github.io/almanaut/">
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="site.css">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://dealisto.github.io/almanaut/">
+  <meta property="og:title" content="Almanaut | Self-hosted homelab inventory">
+  <meta property="og:description" content="See which services depend on a host before you reboot it.">
+  <meta property="og:image" content="https://dealisto.github.io/almanaut/screenshots/dashboard.png">
+  <meta property="og:image:alt" content="Almanaut overview with demo hosts, services and connections">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Almanaut",
+    "url": "https://dealisto.github.io/almanaut/",
+    "description": "Self-hosted homelab inventory for hosts, services, addresses and their dependencies.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Linux, macOS, Windows",
+    "softwareVersion": "1.4.0",
+    "license": "https://github.com/Dealisto/almanaut/blob/v1.4.0/LICENSE",
+    "downloadUrl": "https://github.com/Dealisto/almanaut/releases/tag/v1.4.0",
+    "screenshot": "https://dealisto.github.io/almanaut/screenshots/dashboard.png",
+    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <a class="brand" href="./" aria-current="page"><img src="mark.svg" width="36" height="36" alt="">almanaut.</a>
+    <nav aria-label="Main">
+      <a href="netbox.html">Compare</a>
+      <a href="https://github.com/Dealisto/almanaut/tree/v1.4.0/docs">Docs</a>
+      <a href="https://github.com/Dealisto/almanaut">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div>
+        <p class="label">Self-hosted homelab inventory</p>
+        <h1>What stops when <em>this host</em> reboots?</h1>
+        <p class="lead">Almanaut links the services in your homelab to their hosts, IP addresses and backups so you can trace dependencies before making a change.</p>
+        <div class="actions">
+          <a class="button" href="#install">Install with Docker <span aria-hidden="true">↓</span></a>
+          <a href="#tour">See screenshots</a>
+        </div>
+        <p class="spec">One Go binary · SQLite · MIT license</p>
+      </div>
+      <figure>
+        <a class="preview" href="screenshots/dashboard.png">
+          <img src="screenshots/dashboard.png" width="2880" height="2468" fetchpriority="high" alt="Open full overview showing three hosts, services and switch connections">
+        </a>
+        <figcaption>Overview · Demo inventory <span>01 / 03</span></figcaption>
+      </figure>
+    </section>
+
+    <section id="install">
+      <p class="label">Almanaut 1.4.0</p>
+      <h2>Try it on this computer</h2>
+      <pre><code>docker run --rm -p 127.0.0.1:8080:8080 -v almanaut-data:/data ghcr.io/dealisto/almanaut:1.4.0</code></pre>
+      <p>Open <code>http://127.0.0.1:8080</code>. On a fresh volume, sign in as <code>admin</code> with the password printed once in the terminal, then change it. Your inventory stays in the Docker volume when you stop the container.</p>
+      <a href="https://github.com/Dealisto/almanaut/blob/v1.4.0/docs/installation.md">Docker Compose, binaries and sample data <span aria-hidden="true">↗</span></a>
+      <p>Already running 1.3.0? <a href="https://github.com/Dealisto/almanaut/blob/v1.4.0/docs/installation.md#upgrading-from-130">Back up before upgrading</a>.</p>
+    </section>
+
+    <section id="tour">
+      <p class="label">Inside the inventory</p>
+      <h2>Follow a service back to its host</h2>
+      <p>Open a screenshot for the full demo view.</p>
+      <div class="pair">
+        <figure>
+          <a class="preview" href="screenshots/graph.png">
+            <img src="screenshots/graph.png" loading="lazy" width="2880" height="2668" alt="Open full Connections view for docker01 showing pve, Jellyfin and PostgreSQL">
+          </a>
+          <figcaption>Connections <span>02 / 03</span></figcaption>
+          <h3>What runs on this VM?</h3>
+          <p>Open <strong>docker01</strong> to see the services it runs and the physical host it depends on. The graph shows direct links. Use Impact analysis to trace dependencies across multiple hosts.</p>
+        </figure>
+        <figure>
+          <a class="preview" href="screenshots/software.png">
+            <img src="screenshots/software.png" loading="lazy" width="2880" height="2100" alt="Open the PostgreSQL 18.0 record with docker01 and the PostgreSQL service selected">
+          </a>
+          <figcaption>Software <span>03 / 03</span></figcaption>
+          <h3>Who uses this version?</h3>
+          <p>Create one <a href="https://github.com/Dealisto/almanaut/blob/v1.4.0/docs/inventory-model.md#software">Software record</a> per version. Choose hosts under <strong>Installed on</strong> and services under <strong>Used by</strong>. Here PostgreSQL 18.0 runs on docker01.</p>
+        </figure>
+      </div>
+    </section>
+
+    <section class="choice">
+      <p class="label">Choosing a tool</p>
+      <h2>Is Almanaut a fit for your lab?</h2>
+      <p>Use Almanaut if you run your own services and want to document what runs where, find a free IP address and review changes discovered in Docker or Proxmox. Your impact report is only as complete as the links you record.</p>
+      <p>If you need separate routing tables (VRFs) or provider circuits, start with <a href="https://netboxlabs.com/docs/netbox/">NetBox</a> (documentation checked 29 December 2026).</p>
+      <a href="netbox.html">Compare Almanaut and NetBox <span aria-hidden="true">→</span></a>
+    </section>
+  </main>
+  <footer>
+    <a href="https://github.com/Dealisto/almanaut/blob/v1.4.0/docs/service-dependencies.md">Guide to service dependencies</a>
+    <a href="https://github.com/Dealisto/almanaut/releases/tag/v1.4.0">Release 1.4.0</a>
+    <a href="https://github.com/Dealisto/almanaut/blob/v1.4.0/LICENSE">MIT license</a>
+  </footer>
+</body>
+</html>

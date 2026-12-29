@@ -21,6 +21,7 @@
       <a href="/" class="nav-top {{if isActive "/"}}active{{end}}"{{if isActive "/"}} aria-current="page"{{end}}>{{icon "grid"}}Overview</a>
       <a href="/hosts" class="{{if isActive "/hosts"}}active{{end}}"{{if isActive "/hosts"}} aria-current="page"{{end}}>{{icon "server"}}Hosts</a>
       <a href="/services" class="{{if isActive "/services"}}active{{end}}"{{if isActive "/services"}} aria-current="page"{{end}}>{{icon "layers"}}Services</a>
+      <a href="/software" class="{{if isActive "/software"}}active{{end}}"{{if isActive "/software"}} aria-current="page"{{end}}>{{icon "box"}}Software</a>
       <details class="nav-group"{{if or (isActive "/networks") (isActive "/interfaces") (isActive "/ip-addresses") (isActive "/vlans") (isActive "/reservations") (isActive "/nics") (isActive "/ports") (isActive "/topology") (isActive "/domains") (isActive "/certificates")}} open{{end}}>
         <summary>{{icon "network"}}Network{{icon "chevron"}}</summary>
         <a href="/networks" class="{{if isActive "/networks"}}active{{end}}"{{if isActive "/networks"}} aria-current="page"{{end}}>Networks & IPs</a>

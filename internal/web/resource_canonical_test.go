@@ -184,9 +184,9 @@ func TestCanonicalReloadFailureRollsBack(t *testing.T) {
 			rs.repo = &failingCanonicalHostRepo{HostRepo: repo, failAt: tc.failAt, err: failure}
 			var err error
 			if tc.update {
-				err = rs.updateEntity(d, item, nil, "test")
+				_, err = rs.updateEntityResult(nil, d, item, nil, "test")
 			} else {
-				_, err = rs.createEntity(d, item, nil, "test")
+				_, err = rs.createEntityResult(nil, d, item, nil, "test")
 			}
 			if !errors.Is(err, failure) {
 				t.Fatalf("error = %v, want reload failure", err)

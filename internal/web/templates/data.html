@@ -24,12 +24,12 @@
   </section>
   <aside class="settings-aside">
     <section class="panel" aria-labelledby="export-heading">
-      <div class="panel-heading"><span class="entity-icon">{{icon "box"}}</span><div><h2 id="export-heading">Take your inventory with you</h2><p>A portable YAML snapshot.</p></div></div>
+      <div class="panel-heading"><span class="entity-icon">{{icon "box"}}</span><div><h2 id="export-heading">Take your inventory with you</h2><p>Includes software versions and their links.</p></div></div>
       <p>Export your inventory, relationships, tags, journal entries, and custom fields in one file.</p>
       <a class="btn btn-primary" href="/export">Download YAML</a>
       <p class="form-help export-note">Attachments and change history are not included. Back up the database to preserve them.</p>
     </section>
-    <section class="help-card"><h2>Choose the right import</h2><dl class="help-definitions"><dt>CSV</dt><dd>Add or update one type of record. Useful for a spreadsheet of hosts or services.</dd><dt>YAML</dt><dd>Replace the inventory with a previous export. Records missing from the file are removed.</dd></dl></section>
+    <section class="help-card"><h2>Choose the right import</h2><dl class="help-definitions"><dt>CSV</dt><dd>Add or update one type of record. Software updates keep existing host and service links.</dd><dt>YAML</dt><dd>Replace the inventory with a previous export. Records missing from the file are removed.</dd></dl></section>
   </aside>
 </div>
 {{if canWrite}}
@@ -37,7 +37,7 @@
   <div class="panel-heading"><span class="entity-icon">{{icon "history"}}</span><div><h2 id="restore-heading">Replace the inventory</h2><p>Restore a YAML export. This replaces existing inventory records.</p></div></div>
   <details class="disclosure"{{if .Error}} open{{end}}><summary>Restore from a YAML file</summary>
     {{if .Error}}<div class="error" role="alert" tabindex="-1">{{.Error}}{{if .RecoveryRecords}}<ul>{{range .RecoveryRecords}}<li><a href="/automations/{{.ID}}/control">Timer control for {{.Label}}</a></li>{{end}}</ul><p>Complete recovery for each timer, then retry the import.</p>{{else}}<p>Select your file again after correcting it.</p>{{end}}</div>{{end}}
-    <p id="restore-help">Download an export first if you may need the current records. Records absent from the imported file, and their attachments, are removed.</p>
+    <p id="restore-help">Back up the database first. A YAML export cannot restore attachments or run history. Records absent from the imported file, and their attachments, are removed.</p>
     <form class="stack" method="post" action="/import" enctype="multipart/form-data">
       {{ csrfField }}
       <label>YAML file<input type="file" name="file" accept=".yaml,.yml" required aria-describedby="restore-help"></label>

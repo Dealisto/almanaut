@@ -15,7 +15,7 @@ import (
 // added, this list (and the catalog) grow together; the coverage test then
 // checks the spec includes it — with no per-entity spec code.
 var everyEntityBase = []string{
-	"/api/hosts", "/api/services", "/api/networks", "/api/domains",
+	"/api/hosts", "/api/services", "/api/software", "/api/networks", "/api/domains",
 	"/api/certificates", "/api/backups", "/api/automations", "/api/hardware", "/api/subscriptions",
 	"/api/accounts", "/api/sites", "/api/locations", "/api/racks",
 	"/api/contacts", "/api/vlans", "/api/reservations",
@@ -329,6 +329,20 @@ func TestOpenAPIAutomationRuns(t *testing.T) {
 	for _, k := range []string{"run_id", "started_at", "completed_at", "status"} {
 		if s.Properties[k] == nil {
 			t.Errorf("missing %s", k)
+		}
+	}
+}
+
+func TestSoftwareRecordGuidance(t *testing.T) {
+	h := newTestServer(t)
+	for path, want := range map[string]string{
+		"/software/new":     "New software record",
+		"/api/openapi.json": "Create a software record",
+		"/api/docs":         "Create a software record",
+		"/data":             "Includes software versions and their links.",
+	} {
+		if !strings.Contains(getBody(t, h, path), want) {
+			t.Errorf("%s missing %q", path, want)
 		}
 	}
 }

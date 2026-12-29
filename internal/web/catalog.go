@@ -19,6 +19,7 @@ type entityRepos struct {
 	addresses     *store.IPAddressRepo
 	hosts         *store.HostRepo
 	services      *store.ServiceRepo
+	software      *store.SoftwareRepo
 	networks      *store.NetworkRepo
 	domains       *store.DomainRepo
 	certificates  *store.CertificateRepo

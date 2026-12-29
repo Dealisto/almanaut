@@ -8,7 +8,8 @@
 <p class="muted">
   Read-write JSON API, version <code>{{.Version}}</code>. Reads (<code>GET</code>)
   accept a session cookie or a bearer API token; writes (<code>POST</code>/<code>PUT</code>/<code>DELETE</code>)
-  require a bearer token created at <a href="/account/tokens">API tokens</a>.
+  require a bearer token. Create inventory tokens at <a href="/account/tokens">API tokens</a>.
+  Timer control and private script uploads use dedicated credentials.
   The machine-readable <a href="{{.SpecURL}}">OpenAPI 3 document</a> is generated
   from the same catalog as this page.
 </p>
@@ -17,6 +18,13 @@
 Use <code>page</code> (starting at 1) and <code>per_page</code> (1–100).
 Responses remain JSON arrays. Follow the <code>Link</code> header to fetch every page;
 <code>X-Total-Count</code> reports the total matching records.</p>
+<section aria-labelledby="software-usage">
+  <h2 id="software-usage">Software versions and links</h2>
+  <p>Send a name and an optional version string, subtype and notes to <code>/api/software</code>.
+     Use a separate record for each version. Creating or updating a record leaves links alone.
+     Choose hosts under <strong>Installed on</strong> and services under <strong>Used by</strong>
+     in the <a href="/software">Software</a> form. Read those links at <code>GET /api/relationships</code>.</p>
+</section>
 <section id="automation-reporting" aria-labelledby="automation-reporting-title">
   <h2 id="automation-reporting-title">Automation reporting guide</h2>
   <p>Create an automation for the scheduled job and copy the numeric ID from its detail page.

@@ -1161,7 +1161,7 @@ func TestExportImport(t *testing.T) {
 		t.Errorf("Content-Type = %q, want application/x-yaml", ct)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "proxmox") || !strings.Contains(body, "version: 5") {
+	if !strings.Contains(body, "proxmox") || !strings.Contains(body, "version: 6") {
 		t.Fatalf("export body unexpected:\n%s", body)
 	}
 

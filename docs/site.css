@@ -1,0 +1,134 @@
+:root {
+  color-scheme: light dark;
+  --paper: #f9faf6;
+  --ink: #142d29;
+  --muted: #48605b;
+  --green: #146954;
+  --line: #ccdad3;
+  --wash: #e4f2e9;
+  --button: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0f1918;
+    --ink: #f0f6f1;
+    --muted: #b4cbc2;
+    --green: #8adaba;
+    --line: #344a43;
+    --wash: #1a3029;
+    --button: #0f241d;
+  }
+}
+* { box-sizing: border-box }
+body {
+  margin: auto;
+  width: min(90%, 1180px);
+  background: var(--paper);
+  color: var(--ink);
+  font: 1.0625rem/1.6 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+a { color: var(--green); font-weight: 650; text-underline-offset: .22em }
+a:hover { text-decoration-thickness: .15em }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 5px }
+.skip { position: absolute; top: -10rem; padding: .6rem; background: var(--paper) }
+.skip:focus { top: 1rem }
+header, nav, .brand, .actions, footer, figcaption {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem 1.75rem;
+}
+header, footer, figcaption { justify-content: space-between }
+header { padding: 1.3rem 0; border-bottom: 1px solid var(--line) }
+header a { color: inherit; text-decoration: none; font-size: 1rem }
+nav a:hover, nav [aria-current] { text-decoration: underline }
+.brand { gap: .55rem; font-size: 1.56rem; font-weight: 800; letter-spacing: -.055em }
+h1, h2, h3 { margin: 0; line-height: 1.1; text-wrap: balance; letter-spacing: -.04em }
+h1 { font-size: clamp(2.65rem, 5.05vw, 4.4rem); letter-spacing: -.056em; line-height: 1.04 }
+em { font-style: normal; color: var(--green) }
+h2 { font-size: clamp(1.85rem, 3vw, 2.6rem) }
+h3 { font-size: 1.5rem }
+p { color: var(--muted); max-width: 68ch; margin: .9rem 0 1.25rem }
+strong { color: var(--ink) }
+.label, figcaption, .spec { font: 500 .875rem/1.6 ui-monospace, monospace }
+.label {
+  color: var(--green);
+  text-transform: uppercase;
+  letter-spacing: .095em;
+  font-size: .79rem;
+  font-weight: bold;
+  margin: 0 0 1rem;
+}
+.label::before { content: ""; display: inline-block; width: 1.6rem; height: 2px; background: currentColor; vertical-align: middle; margin-right: .65rem }
+.lead { font-size: 1.18rem; margin: 1.4rem 0 1.8rem }
+.spec { margin: 1.15rem 0 0 }
+.hero, .pair { display: grid; gap: clamp(2rem, 5vw, 4.5rem); grid-template-columns: 1fr 1fr }
+.hero { grid-template-columns: 5fr 6fr; align-items: center }
+section, .comparison { padding-block: clamp(3rem, 6vw, 5rem) }
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: .8rem;
+  padding: .8rem 1.2rem;
+  background: var(--green);
+  color: var(--button);
+  border-radius: .55rem;
+  text-decoration: none;
+}
+.button:hover { text-decoration: underline }
+.button:focus-visible { outline-color: var(--green) }
+figure { margin: 0 }
+.preview {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: .85rem;
+  overflow: hidden;
+  box-shadow: 0 12px 28px -18px #0a332e4d;
+}
+.preview:hover { border-color: var(--green) }
+.preview img { display: block; width: 100%; height: auto }
+.hero .preview img { aspect-ratio: 1.24; object-fit: cover; object-position: top }
+figcaption { font-size: .8125rem; color: var(--muted); margin: .95rem 0 1.4rem }
+.hero figcaption { margin-bottom: 0 }
+#install, .choice { padding: clamp(1.35rem, 4vw, 3.4rem); border-radius: 1rem }
+#install { background: #123c33; color: #fff }
+#install .label, #install a { color: #a5eccf }
+#install p:not(.label) { color: #e3f0eb; max-width: 80ch }
+pre {
+  padding: 1.15rem;
+  margin: 1.6rem 0;
+  background: #081f1b;
+  color: #eafbf3;
+  border-radius: .5rem;
+  white-space: pre-wrap;
+  font: .96rem/1.65 ui-monospace, monospace;
+  user-select: all;
+}
+.pair { margin-top: 2rem }
+.pair .preview img { aspect-ratio: 1.12; object-fit: contain; background: var(--wash) }
+.pair p { margin-bottom: .7rem }
+.choice { background: var(--wash) }
+.comparison { max-width: 1010px; margin: auto; padding-bottom: 0 }
+.comparison h1 { max-width: 16ch }
+.comparison section { margin-top: 3rem }
+.comparison section:not(.choice) { border-top: 1px solid var(--line); padding: 3rem 0 0 }
+.comparison h3 { color: var(--green) }
+footer { margin-top: 3rem; padding: 1.65rem 0 2.6rem; border-top: 1px solid var(--line); font-size: .95rem }
+@media (max-width: 56rem) {
+  .hero, .pair { grid-template-columns: 1fr }
+  .hero h1 { max-width: 16ch }
+  .hero .preview img { aspect-ratio: auto }
+}
+@media (max-width: 36rem) {
+  header, nav { gap: .75rem }
+  nav a { font-size: .9rem; padding: .5rem 0 }
+  .brand { font-size: 1.25rem; gap: .35rem }
+  .brand img { width: 28px; height: 28px }
+  .actions { gap: .9rem; font-size: .95rem }
+  .button { padding: .8rem .9rem }
+  pre { padding: .7rem; font-size: .875rem }
+  .spec { font-size: .8rem }
+  .lead { font-size: 1.08rem }
+  footer { flex-direction: column; align-items: start }
+}

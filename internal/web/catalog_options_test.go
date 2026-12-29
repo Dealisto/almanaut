@@ -22,6 +22,7 @@ func legacyCatalogOptions(t testing.TB, db *sql.DB) []entityOption {
 	var options []entityOption
 	options = append(options, legacyRepositoryOptions(t, store.NewHostRepo(db).List, "host", func(v domain.Host) (int64, string) { return v.ID, v.Name })...)
 	options = append(options, legacyRepositoryOptions(t, store.NewServiceRepo(db).List, "service", func(v domain.Service) (int64, string) { return v.ID, v.Name })...)
+	options = append(options, legacyRepositoryOptions(t, store.NewSoftwareRepo(db).List, "software", func(v domain.Software) (int64, string) { return v.ID, v.Label() })...)
 	options = append(options, legacyRepositoryOptions(t, store.NewNetworkRepo(db).List, "network", func(v domain.Network) (int64, string) { return v.ID, v.Name })...)
 	options = append(options, legacyRepositoryOptions(t, store.NewDomainRepo(db).List, "domain", func(v domain.Domain) (int64, string) { return v.ID, v.FQDN })...)
 	options = append(options, legacyRepositoryOptions(t, store.NewCertificateRepo(db).List, "certificate", func(v domain.Certificate) (int64, string) { return v.ID, v.Subject })...)
@@ -74,6 +75,7 @@ func TestCatalogOptionsMatchLegacyOrderAndLabels(t *testing.T) {
 	// keys and the non-name order of certificates, VLANs, NICs and ports.
 	for _, query := range []string{
 		`INSERT INTO hosts(id,name,type) VALUES(10,'z','physical'),(11,'a','physical'),(12,'A','physical'),(13,'a','physical')`,
+		`INSERT INTO software(id,name,version) VALUES(10,'z',''),(11,'a','9'),(12,'A','1'),(13,'a','10')`,
 		`INSERT INTO services(id,name,kind) VALUES(10,'z','container'),(11,'a','container'),(12,'A','container'),(13,'a','container')`,
 		`INSERT INTO networks(id,name,cidr) VALUES(10,'z','192.0.2.0/24'),(11,'a','192.0.2.0/24'),(12,'A','192.0.2.0/24'),(13,'a','192.0.2.0/24')`,
 		`INSERT INTO domains(id,fqdn) VALUES(10,'z'),(11,'a'),(12,'A'),(13,'a')`,

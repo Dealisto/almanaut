@@ -79,6 +79,7 @@ func savedQuery(q url.Values) string { q.Del("page"); return q.Encode() }
 
 type inventoryPage[T any] struct {
 	Items    []T
+	Usage    map[int64]string
 	Values   map[int64][]domain.CustomFieldValue
 	Controls listControls
 }
@@ -139,12 +140,16 @@ func (rs resource[T]) listPage(req *http.Request, d handlerDeps, p pagination, c
 		return result, err
 	}
 	result.Items = items
-	if !controls {
+	if !controls || rs.listUsage != nil {
 		ids := make([]int64, len(items))
 		for i, item := range items {
 			ids[i] = rs.id(item)
 		}
-		result.Values, err = cf.ValuesForEntities(rs.sing, ids)
+		if controls {
+			result.Usage, err = rs.listUsage(tx, ids)
+		} else {
+			result.Values, err = cf.ValuesForEntities(rs.sing, ids)
+		}
 		if err != nil {
 			return result, err
 		}

@@ -20,6 +20,7 @@ type Snapshot struct {
 	HostTypes      []domain.HostType         `yaml:"host_types"`
 	Hosts          []domain.Host             `yaml:"hosts"`
 	Services       []domain.Service          `yaml:"services"`
+	Software       []domain.Software         `yaml:"software"`
 	Networks       []domain.Network          `yaml:"networks"`
 	Domains        []domain.Domain           `yaml:"domains"`
 	Certificates   []domain.Certificate      `yaml:"certificates"`
@@ -82,6 +83,7 @@ func ExportContext(ctx context.Context, db *sql.DB) (Snapshot, error) {
 		HostTypes:         exportList(&listErr, NewHostTypeRepo(db).WithTx(tx).List),
 		Hosts:             exportList(&listErr, NewHostRepo(db).WithTx(tx).List),
 		Services:          exportList(&listErr, NewServiceRepo(db).WithTx(tx).List),
+		Software:          exportList(&listErr, NewSoftwareRepo(db).WithTx(tx).List),
 		Networks:          exportList(&listErr, NewNetworkRepo(db).WithTx(tx).List),
 		Domains:           exportList(&listErr, NewDomainRepo(db).WithTx(tx).List),
 		Certificates:      exportList(&listErr, NewCertificateRepo(db).WithTx(tx).List),
@@ -138,7 +140,7 @@ func exportList[T any](err *error, list func() ([]T, error)) []T {
 }
 
 // snapshotVersion is the Snapshot format Export writes and Import reads.
-const snapshotVersion = 5
+const snapshotVersion = 6
 
 // ImportValidationError identifies invalid snapshot input whose message can be
 // shown to the user. Database and transaction failures remain ordinary errors
@@ -189,6 +191,7 @@ func ImportContext(ctx context.Context, db *sql.DB, snap Snapshot) error {
 		validateAll("ipaddress", snap.IPAddresses, func(v domain.IPAddress) int64 { return v.ID }),
 		validateAll("host", snap.Hosts, func(h domain.Host) int64 { return h.ID }),
 		validateAll("service", snap.Services, func(s domain.Service) int64 { return s.ID }),
+		validateAll("software", snap.Software, func(s domain.Software) int64 { return s.ID }),
 		validateAll("network", snap.Networks, func(n domain.Network) int64 { return n.ID }),
 		validateAll("domain", snap.Domains, func(d domain.Domain) int64 { return d.ID }),
 		validateAll("certificate", snap.Certificates, func(c domain.Certificate) int64 { return c.ID }),
@@ -283,7 +286,7 @@ func ImportContext(ctx context.Context, db *sql.DB, snap Snapshot) error {
 		if err := reconcileSideTables(tx); err != nil {
 			return err
 		}
-		n := len(snap.DiscoveryBindings) + len(snap.HostTypes) + len(snap.Hosts) + len(snap.Services) + len(snap.Networks) + len(snap.Domains) +
+		n := len(snap.DiscoveryBindings) + len(snap.HostTypes) + len(snap.Hosts) + len(snap.Services) + len(snap.Software) + len(snap.Networks) + len(snap.Domains) +
 			len(snap.Certificates) + len(snap.Backups) + len(snap.Automations) + len(snap.Hardware) +
 			len(snap.Subscriptions) + len(snap.Accounts) + len(snap.VLANs) + len(snap.Reservations) + len(snap.Contacts) +
 			len(snap.Sites) + len(snap.Locations) + len(snap.Racks) +
@@ -320,7 +323,7 @@ func validateUniqueImportKeys[T any, K comparable](label string, items []T, id f
 // Import clears and refills exactly these. TestEveryTableIsClassified fails
 // when a migration adds a table that is in neither this list nor one of the
 // documented exclusions, so a new entity cannot silently miss the export.
-var inventoryTables = []string{"ip_addresses", "network_interfaces", "discovery_bindings", "automations", "hosts", "host_types", "services", "networks", "domains", "certificates", "backups", "hardware", "subscriptions", "accounts", "vlans", "ip_reservations", "contacts", "sites", "locations", "racks", "nics", "ports", "relationships", "tags", "journal_entries", "custom_field_values", "custom_field_definitions"}
+var inventoryTables = []string{"ip_addresses", "network_interfaces", "discovery_bindings", "automations", "hosts", "host_types", "services", "software", "networks", "domains", "certificates", "backups", "hardware", "subscriptions", "accounts", "vlans", "ip_reservations", "contacts", "sites", "locations", "racks", "nics", "ports", "relationships", "tags", "journal_entries", "custom_field_values", "custom_field_definitions"}
 
 // replaceInventory clears every table and re-inserts snap within tx. It must run
 // inside WithTx, which owns begin/commit/rollback and is panic-safe, so any
@@ -399,6 +402,13 @@ func replaceInventory(tx *sql.Tx, snap Snapshot) error {
 		if err := insert("vlan", v.ID,
 			`INSERT INTO vlans (id, name, vid, notes) VALUES (?, ?, ?, ?)`,
 			v.ID, v.Name, v.VID, v.Notes); err != nil {
+			return err
+		}
+	}
+	for _, s := range snap.Software {
+		if err := insert("software", s.ID,
+			`INSERT INTO software (id, name, version, subtype, notes) VALUES (?, ?, ?, ?, ?)`,
+			s.ID, s.Name, s.Version, s.Subtype, s.Notes); err != nil {
 			return err
 		}
 	}
@@ -556,7 +566,7 @@ func replaceInventory(tx *sql.Tx, snap Snapshot) error {
 // entityTables maps every domain.EntityTypes value to the table holding that
 // entity, for the side tables keyed by (entity_type, entity_id).
 var entityTables = map[string]string{
-	"host": "hosts", "service": "services", "network": "networks", "domain": "domains",
+	"host": "hosts", "service": "services", "software": "software", "network": "networks", "domain": "domains",
 	"certificate": "certificates", "backup": "backups", "automation": "automations", "hardware": "hardware",
 	"subscription": "subscriptions", "account": "accounts", "site": "sites",
 	"location": "locations", "rack": "racks", "contact": "contacts", "vlan": "vlans",
@@ -627,6 +637,9 @@ func dropDanglingRefs(snap Snapshot) (Snapshot, int) {
 	}
 	for _, x := range snap.Services {
 		collect("service", x.ID)
+	}
+	for _, x := range snap.Software {
+		collect("software", x.ID)
 	}
 	for _, x := range snap.Networks {
 		collect("network", x.ID)
