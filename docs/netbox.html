@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Almanaut vs NetBox for a homelab | Inventory and IPAM</title>
+  <meta name="description" content="Compare Almanaut and NetBox Community for a home lab. See how they handle service dependencies, IP address management, physical networks and installation.">
+  <link rel="canonical" href="https://dealisto.github.io/almanaut/netbox.html">
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="site.css">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://dealisto.github.io/almanaut/netbox.html">
+  <meta property="og:title" content="Almanaut vs NetBox for a homelab">
+  <meta property="og:description" content="Choose by the questions you need your inventory to answer.">
+  <meta property="og:image" content="https://dealisto.github.io/almanaut/screenshots/graph.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": "Almanaut vs NetBox for a homelab",
+    "url": "https://dealisto.github.io/almanaut/netbox.html",
+    "isPartOf": {"@type": "WebSite", "name": "Almanaut", "url": "https://dealisto.github.io/almanaut/"}
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <a class="brand" href="./"><img src="mark.svg" width="36" height="36" alt="">almanaut.</a>
+    <nav aria-label="Main">
+      <a href="netbox.html" aria-current="page">Compare</a>
+      <a href="https://github.com/Dealisto/almanaut/tree/v1.3.0/docs">Docs</a>
+      <a href="https://github.com/Dealisto/almanaut">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main id="main" class="comparison">
+    <p class="label">Homelab documentation</p>
+    <h1>Almanaut or NetBox <em>for a home lab?</em></h1>
+    <p class="lead">Start with the next change you have to make. For a hypervisor reboot, try tracing the services that depend on it in Almanaut. For a new provider circuit or overlapping addresses in separate routing tables, start with NetBox.</p>
+    <p class="spec">From the Almanaut project · Sources checked 29 December 2026</p>
+    <section>
+      <h2>What do you need to record?</h2>
+      <div class="pair">
+        <div>
+          <h3>Almanaut 1.3.0</h3>
+          <p>Link a service to its VM and the VM to its host. Impact analysis follows those links in reverse to find affected services. You can also record backups, certificate expiry dates and subscription renewals.</p>
+          <a href="https://github.com/Dealisto/almanaut/blob/v1.3.0/docs/inventory-health.md#impact-analysis-impact">How impact analysis works</a>
+        </div>
+        <div>
+          <h3>NetBox Community</h3>
+          <p>Model the network down to device components, cables, power distribution and provider circuits. NetBox also has objects for virtual machines, clusters and application services.</p>
+          <a href="https://netboxlabs.com/docs/netbox/">NetBox infrastructure model</a>
+        </div>
+      </div>
+    </section>
+    <section>
+      <h2>How complex is your IP address plan?</h2>
+      <div class="pair">
+        <div>
+          <h3>Almanaut</h3>
+          <p>Record IPv4 and IPv6 allocations, VLANs, gateways and reserved ranges. Check capacity and look for the next free IP in a small subnet. The search is limited to subnets with at most 65,536 addresses.</p>
+          <a href="https://github.com/Dealisto/almanaut/blob/v1.3.0/docs/inventory-model.md#ipam-vlans--ip-reservations">Almanaut IPAM rules</a>
+        </div>
+        <div>
+          <h3>NetBox</h3>
+          <p>Manage prefixes, IP ranges, addresses and VLANs. If two isolated networks both use the same subnet, NetBox can represent each routing table as a separate VRF. Almanaut has no VRF model.</p>
+          <a href="https://netboxlabs.com/docs/netbox/features/ipam/">NetBox IP address management</a>
+        </div>
+      </div>
+    </section>
+    <section>
+      <h2>What will you run?</h2>
+      <div class="pair">
+        <div>
+          <h3>Almanaut</h3>
+          <p>Run one Go binary with a SQLite database, directly or in Docker. A named volume holds the data. The optional host agent is separate.</p>
+          <a href="https://github.com/Dealisto/almanaut/blob/v1.3.0/docs/installation.md">Almanaut installation guide</a>
+        </div>
+        <div>
+          <h3>NetBox</h3>
+          <p>The self-managed installation guide covers PostgreSQL, Redis, the application and web serving. There is also a community Docker deployment.</p>
+          <a href="https://netboxlabs.com/docs/netbox/installation/">NetBox installation guide</a>
+        </div>
+      </div>
+    </section>
+    <section class="choice">
+      <h2>A quick test before committing</h2>
+      <p>Pick one real service. Can you find its IP, identify the physical host under its VM and see who else shares that host? If your existing inventory answers those questions, keep it. Almanaut does not implement the NetBox API, so integrations built for it would need adapting.</p>
+      <a class="button" href="./#install">Try Almanaut locally</a>
+    </section>
+  </main>
+  <footer>
+    <a href="./">Almanaut home</a>
+    <a href="https://github.com/Dealisto/almanaut/blob/v1.3.0/docs/api.md">Almanaut API</a>
+    <a href="https://github.com/Dealisto/almanaut/blob/v1.3.0/LICENSE">MIT license</a>
+  </footer>
+</body>
+</html>

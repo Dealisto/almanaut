@@ -1,28 +1,39 @@
-<div align="center">
-
 # Almanaut
 
-**A lightweight, self-hosted homelab inventory & documentation tool.**
-*"NetBox for the rest of us."*
+**Which services will go down if you reboot a host?** Almanaut is a self-hosted
+homelab inventory and documentation tool. Link services to their hosts, networks,
+certificates and backups, then follow those links before making a change.
+
+## Quick start
+
+```bash
+docker run --rm \
+  -p 127.0.0.1:8080:8080 \
+  -v almanaut-data:/data \
+  ghcr.io/dealisto/almanaut:1.3.0
+```
+
+Open http://127.0.0.1:8080 on the same machine. On a fresh volume, sign in as
+`admin` with the password printed once in the container log, then change it.
+The [installation guide](docs/installation.md) covers Docker Compose, prebuilt
+binaries, building from source, first login and sample data.
+
+![Almanaut overview with demo inventory counts, health alerts, services and port connections](docs/screenshots/dashboard.png)
+
+[Trace a service through a VM to its host](docs/service-dependencies.md) ·
+[Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
 [![CI](https://github.com/Dealisto/almanaut/actions/workflows/ci.yml/badge.svg)](https://github.com/Dealisto/almanaut/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Container image](https://img.shields.io/badge/ghcr.io-dealisto%2Falmanaut-2496ed?logo=docker&logoColor=white)](https://github.com/Dealisto/almanaut/pkgs/container/almanaut)
 
-One Go binary · SQLite storage · server-rendered UI · zero client-side JS frameworks
+Almanaut runs as one lightweight Go binary with SQLite storage, a server-rendered
+UI and no client-side JavaScript framework. It also tracks subscriptions and
+includes IP address management (IPAM), expiry alerts, auto-discovery, a JSON API
+and Prometheus metrics.
 
-![Almanaut overview with inventory counts, health alerts, services, and port connections](docs/screenshots/dashboard.png)
-
-</div>
-
-Almanaut keeps track of everything in your homelab — machines, services,
-networks, certificates, backups, subscriptions, and how they all relate — in
-one place, with the operational extras that usually require three more tools:
-IPAM, expiry alerts, auto-discovery, a JSON API, and Prometheus metrics.
-
-It is deliberately small: a single binary, SQLite storage, and a server-rendered
-UI. Export the inventory as YAML, or create and verify a complete database
-snapshot while the server runs; see the [backup guide](docs/export-import.md#complete-backups)
+Export the inventory as YAML, or create and verify a complete database
+snapshot while the server runs. See the [backup guide](docs/export-import.md#complete-backups)
 for scheduled snapshots and the external configuration to preserve separately.
 
 > **Version 1.3.0.** See the [release notes](CHANGELOG.md) for changes since 1.2.1
@@ -117,18 +128,6 @@ Proxmox service and nightly backup):
 **Dark mode** — a built-in System / Light / Dark switch; System follows your OS:
 
 ![Almanaut overview in dark mode](docs/screenshots/dashboard-dark.png)
-
-## Quick start
-
-```bash
-docker run --rm -p 8080:8080 -v almanaut-data:/data ghcr.io/dealisto/almanaut:1.3.0
-```
-
-Open http://localhost:8080 and log in with the admin credentials printed in the
-container log. That is the thirty-second version; the
-[installation guide](docs/installation.md) covers Docker Compose, prebuilt
-binaries, building from source, the first-login flow, and loading the sample
-inventory.
 
 ## Documentation
 
